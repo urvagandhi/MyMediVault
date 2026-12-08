@@ -166,7 +166,6 @@ class DocumentRepository(
         uploadProfileUsed: Int,
         onByteProgress: ((uploadedBytes: Long, totalBytes: Long) -> Unit)? = null,
     ): UploadAttempt {
-        val fileSizeMb = "%.2f".format(file.length().toDouble() / (1024.0 * 1024.0))
         // ── Step 1: Get signed params from our backend ──
         FileLogger.i(TAG, "Step 1/3: Requesting signed upload params from backend...")
         val signResult = try {

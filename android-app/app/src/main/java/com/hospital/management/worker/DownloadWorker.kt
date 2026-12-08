@@ -400,8 +400,11 @@ class DownloadWorker(
                         val buffer = ByteArray(16 * 1024)
                         var bytesWritten = actualResumeOffset
 
+                        @Suppress("UNUSED_VARIABLE", "ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
                         var windowStartMs = System.currentTimeMillis()
+                        @Suppress("UNUSED_VARIABLE", "ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
                         var windowStartBytes = bytesWritten
+                        @Suppress("UNUSED_VARIABLE")
                         var currentSpeed = 0L
 
                         while (true) {
