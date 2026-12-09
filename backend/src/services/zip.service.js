@@ -4,7 +4,7 @@
  * Fetches files from Cloudinary URLs using native fetch()
  */
 
-import archiver from "archiver";
+import { ZipArchive } from "archiver";
 import { buildSignedUrl } from "./storage.service.js";
 import logger from "../utils/logger.js";
 
@@ -40,7 +40,7 @@ function safeName(name) {
  * @param {string[]} [selectedFolders] - If provided, only include these folders (case-insensitive)
  */
 export const generatePatientZip = async (patient, res, selectedFolders = null) => {
-  const archive = archiver("zip", { zlib: { level: 9 } });
+  const archive = new ZipArchive({ zlib: { level: 9 } });
   const filename = `${safeName(patient.patientName)}_records.zip`;
 
   res.setHeader("Content-Type", "application/zip");
@@ -87,7 +87,7 @@ export const generateFolderZip = async (patient, folderName, res) => {
   );
   if (!folder) throw new Error("Folder not found");
 
-  const archive = archiver("zip", { zlib: { level: 9 } });
+  const archive = new ZipArchive({ zlib: { level: 9 } });
   const filename = `${safeName(patient.patientName)}_${safeName(folderName)}.zip`;
 
   res.setHeader("Content-Type", "application/zip");
