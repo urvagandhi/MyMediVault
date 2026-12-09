@@ -35,6 +35,7 @@ export interface Hospital {
     state?: string;
     zipCode?: string;
     isActive: boolean;
+    mobileSessionLimit?: number | null;
     createdAt: string;
     updatedAt: string;
 }

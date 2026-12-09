@@ -31,6 +31,7 @@ interface Hospital {
   address?: string;
   logoUrl?: string;
   isActive: boolean;
+  mobileSessionLimit?: number | null;
   createdAt: string;
   role?: "admin" | "hospital";
   mustChangePassword?: boolean;
@@ -72,6 +73,7 @@ export const HospitalsList: React.FC = () => {
     phone: "",
     address: "",
     isActive: true,
+    mobileSessionLimit: "2",
   });
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
@@ -227,6 +229,7 @@ export const HospitalsList: React.FC = () => {
       phone: barePhone,
       address: h.address || "",
       isActive: h.isActive,
+      mobileSessionLimit: String(h.mobileSessionLimit ?? 2),
     });
     setLogoFile(null);
     setLogoPreview(h.logoUrl || null);
@@ -256,6 +259,16 @@ export const HospitalsList: React.FC = () => {
     e.preventDefault();
     if (!editingHospital) return;
 
+    const limitStr = editForm.mobileSessionLimit.trim();
+    const parsedLimit = limitStr === "" ? null : Number(limitStr);
+    if (
+      limitStr !== "" &&
+      (!/^\d+$/.test(limitStr) || parsedLimit === null || parsedLimit < 1 || parsedLimit > 50)
+    ) {
+      setEditError("Mobile device limit must be a whole number between 1 and 50");
+      return;
+    }
+
     setEditLoading(true);
     let taskId: string | null = null;
     if (logoFile) {
@@ -272,6 +285,7 @@ export const HospitalsList: React.FC = () => {
       body.append("phone", editForm.phone.replace(/[^\d]/g, ""));
       body.append("address", editForm.address || "");
       body.append("isActive", editForm.isActive.toString());
+      body.append("mobileSessionLimit", limitStr);
       if (logoFile) body.append("logo", logoFile);
 
       const response = await api.put<{ data: { logoUrl: string } }>(
@@ -291,6 +305,7 @@ export const HospitalsList: React.FC = () => {
 
       const updated = {
         ...editForm,
+        mobileSessionLimit: parsedLimit,
         logoUrl: response.data.data.logoUrl,
       };
       setHospitals(
@@ -1236,11 +1251,12 @@ export const HospitalsList: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Logo */}
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-2">
-                    Hospital Logo
-                  </label>
+                {/* Logo & Mobile Device Limit */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 mb-2">
+                      Hospital Logo
+                    </label>
                   {logoPreview ? (
                     <div className="flex items-start gap-4">
                       <div className="w-20 h-20 rounded-xl overflow-hidden ring-2 ring-primary-100 shadow-card bg-primary-50">
@@ -1309,6 +1325,35 @@ export const HospitalsList: React.FC = () => {
                       />
                     </label>
                   )}
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 mb-1.5">
+                      Mobile Device Limit{" "}
+                      <span className="text-neutral-400 font-normal text-xs">
+                        (1–50, blank = default 2)
+                      </span>
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      step={1}
+                      value={editForm.mobileSessionLimit}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          mobileSessionLimit: e.target.value,
+                        })
+                      }
+                      className={inputClass(false)}
+                      placeholder="2"
+                    />
+                    <p className="text-xs text-neutral-400 mt-1">
+                      Max concurrent Android logins. Exceeding this logs out the
+                      oldest device.
+                    </p>
+                  </div>
                 </div>
 
                 <div>

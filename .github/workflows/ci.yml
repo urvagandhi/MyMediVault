@@ -1,5 +1,4 @@
-# TD-024 / SEC-019 — verify package-lock.json integrity on every PR.
-# `npm ci` fails fast if package.json and package-lock.json drift.
+# TD-024 / SEC-019 — verify package-lock.json integrity, syntax, tests, and build on every push/PR.
 name: CI
 
 on:
@@ -10,7 +9,7 @@ on:
 
 jobs:
   backend:
-    name: Backend (npm ci + test)
+    name: Backend (npm ci + syntax + tests)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -23,10 +22,13 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      - run: npm test --if-present
+      - name: Check JS syntax
+        run: find src -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Run Jest unit & regression tests
+        run: npm test
 
   frontend:
-    name: Frontend (npm ci + lint + type-check + build)
+    name: Frontend (npm ci + type-check + build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -43,3 +45,22 @@ jobs:
       # eslint + @typescript-eslint are added as devDeps and an .eslintrc lands.
       - run: npm run type-check
       - run: npm run build
+
+  compression-service:
+    name: Compression Service (Python syntax check)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile-check Python modules
+        run: python3 -m compileall -q compression-service/app
+
+  docker-compose:
+    name: Docker Compose (config validation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet

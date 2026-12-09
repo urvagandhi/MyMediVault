@@ -355,7 +355,7 @@ export async function sendSessionRevokedEmail(to, info) {
   let headline;
   let explainer;
   if (reason === "SESSION_LIMIT_EXCEEDED") {
-    const limit = config.MOBILE_SESSION_LIMIT;
+    const limit = parsed.limit || config.MOBILE_SESSION_LIMIT;
     headline = "A device was signed out to make room";
     explainer = newLabel
       ? `A new sign-in on <strong>${newLabel}</strong> exceeded your ${limit}-device mobile limit, so the oldest session on <strong>${oldLabel}</strong> was ended.`
