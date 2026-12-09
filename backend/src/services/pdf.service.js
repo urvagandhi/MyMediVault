@@ -391,13 +391,13 @@ export const generatePatientPdfMerged = async (patient, res) => {
  * Streams ZIP to res.
  */
 export const generatePatientPdfPerFolder = async (patient, res) => {
-  const { default: archiver } = await import("archiver");
+  const { ZipArchive } = await import("archiver");
   const filename = `${safeName(patient.patientName)}_records_by_folder.zip`;
 
   res.setHeader("Content-Type", "application/zip");
   res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
 
-  const archive = archiver("zip", { zlib: { level: 9 } });
+  const archive = new ZipArchive({ zlib: { level: 9 } });
   archive.pipe(res);
 
   for (const folder of patient.folders) {
