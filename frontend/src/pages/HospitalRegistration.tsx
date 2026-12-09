@@ -28,6 +28,7 @@ export const HospitalRegistration: React.FC = () => {
     email: "",
     phoneNumber: "",
     address: "",
+    mobileSessionLimit: "2",
   });
 
   const [errors, setErrors] = useState({
@@ -35,6 +36,7 @@ export const HospitalRegistration: React.FC = () => {
     email: "",
     phoneNumber: "",
     address: "",
+    mobileSessionLimit: "",
     logo: "",
   });
 
@@ -53,6 +55,14 @@ export const HospitalRegistration: React.FC = () => {
 
   const validateForm = (): boolean => {
     const phoneDigits = formData.phoneNumber.replace(/[^\d]/g, "");
+    const limitVal = formData.mobileSessionLimit.trim();
+    const limitNum = Number(limitVal);
+    const limitError =
+      limitVal === ""
+        ? ""
+        : !/^\d+$/.test(limitVal) || limitNum < 1 || limitNum > 50
+          ? "Mobile device limit must be between 1 and 50"
+          : "";
     const newErrors = {
       hospitalName: !formData.hospitalName ? "Hospital name is required" : "",
       email: getEmailError(formData.email) || "",
@@ -62,6 +72,7 @@ export const HospitalRegistration: React.FC = () => {
           ? "Phone number must be 10 digits"
           : "",
       address: "",
+      mobileSessionLimit: limitError,
       logo: "",
     };
     setErrors(newErrors);
@@ -128,6 +139,9 @@ export const HospitalRegistration: React.FC = () => {
       body.append("email", formData.email);
       body.append("phoneNumber", formData.phoneNumber.replace(/[^\d]/g, ""));
       body.append("address", formData.address);
+      if (formData.mobileSessionLimit.trim()) {
+        body.append("mobileSessionLimit", formData.mobileSessionLimit.trim());
+      }
       body.append("tcAccepted", "true");
       body.append("tcVersion", "1.0");
       if (logoFile) body.append("logo", logoFile);
@@ -281,6 +295,41 @@ export const HospitalRegistration: React.FC = () => {
             />
             {errors.hospitalName && (
               <p className="text-xs text-danger mt-1">{errors.hospitalName}</p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="mobileSessionLimit"
+              className="block text-sm font-medium text-neutral-700 mb-1.5"
+            >
+              Mobile Device Limit{" "}
+              <span className="text-neutral-400 font-normal text-xs">
+                (1–50, default 2)
+              </span>
+            </label>
+            <input
+              id="mobileSessionLimit"
+              type="number"
+              min={1}
+              max={50}
+              step={1}
+              placeholder="2"
+              value={formData.mobileSessionLimit}
+              onChange={(e) =>
+                handleChange("mobileSessionLimit", e.target.value)
+              }
+              className={inputClass(!!errors.mobileSessionLimit)}
+            />
+            {errors.mobileSessionLimit ? (
+              <p className="text-xs text-danger mt-1">
+                {errors.mobileSessionLimit}
+              </p>
+            ) : (
+              <p className="text-xs text-neutral-400 mt-1">
+                Max concurrent Android logins. Exceeding this logs out the
+                oldest device.
+              </p>
             )}
           </div>
         </div>

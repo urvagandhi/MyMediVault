@@ -86,6 +86,10 @@ router.post(
       .matches(/^\d{10}$/)
       .withMessage("Phone number must be 10 digits"),
     body("address").optional({ values: "falsy" }).trim(),
+    body("mobileSessionLimit")
+      .optional({ values: "falsy" })
+      .isInt({ min: 1, max: 50 })
+      .withMessage("Mobile device limit must be a whole number between 1 and 50"),
   ],
   handleValidationErrors,
   registerHospital,
@@ -130,6 +134,10 @@ router.post(
     }),
     body("password").isLength({ min: 8 }).withMessage("Password must be at least 8 characters"),
     body("address").optional({ values: "falsy" }).trim(),
+    body("mobileSessionLimit")
+      .optional({ values: "falsy" })
+      .isInt({ min: 1, max: 50 })
+      .withMessage("Mobile device limit must be a whole number between 1 and 50"),
   ],
   handleValidationErrors,
   registerSelfService,

@@ -29,7 +29,7 @@ import {
   verifyForgotPasswordOtp,
   verifyOTP,
 } from "../services/redis.service.js";
-import { createSession, invalidateAllSessions, invalidateSession, refreshAccessToken } from "../services/token.service.js";
+import { createSession, invalidateAllSessions, invalidateSession, parseMobileSessionLimitInput, refreshAccessToken, resolveMobileSessionLimit } from "../services/token.service.js";
 import getClientIp from "../utils/clientIp.js";
 import { comparePassword, hashPassword } from "../utils/hash.js";
 import { generateTempToken, verifyToken } from "../utils/jwt.js";
@@ -117,7 +117,15 @@ export const changePassword = async (req, res) => {
  */
 export const registerHospital = async (req, res) => {
   try {
-    const { hospitalName, email, phoneNumber, address } = req.body;
+    const { hospitalName, email, phoneNumber, address, mobileSessionLimit } = req.body;
+
+    const parsedLimit = parseMobileSessionLimitInput(mobileSessionLimit);
+    if (!parsedLimit.valid) {
+      return res.status(400).json({
+        success: false,
+        message: parsedLimit.message,
+      });
+    }
 
     // Required: hospitalName, email, phoneNumber. address and logo are optional.
     if (!hospitalName || !email || !phoneNumber) {
@@ -209,6 +217,7 @@ export const registerHospital = async (req, res) => {
       phone: normalizedPhone,
       ...(address ? { address } : {}),
       ...(logoBase64 ? { logoUrl: logoBase64 } : {}),
+      mobileSessionLimit: parsedLimit.value,
       isActive: true,
       // Admin-set temp password must be changed on first login
       mustChangePassword: true,
@@ -1509,7 +1518,7 @@ export const checkSessionConflict = async (req, res) => {
     }
 
     // Keep this in sync with token.service.js createSession() logic.
-    const MOBILE_SESSION_LIMIT = config.MOBILE_SESSION_LIMIT;
+    const MOBILE_SESSION_LIMIT = resolveMobileSessionLimit(hospital);
 
     const activeMobileSessions = await Session.find({
       hospitalId: hospital._id,
