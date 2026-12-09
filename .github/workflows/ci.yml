@@ -63,4 +63,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Validate docker-compose.yml
-        run: docker compose config --quiet
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
