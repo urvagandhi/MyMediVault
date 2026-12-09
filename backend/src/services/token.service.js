@@ -14,6 +14,35 @@ import { geolocateIp } from "./geoip.service.js";
 import Hospital from "../models/Hospital.js";
 
 /**
+ * Resolve the effective mobile session limit for a hospital.
+ * Falls back to config.MOBILE_SESSION_LIMIT when unset or invalid.
+ */
+export const resolveMobileSessionLimit = (hospital) => {
+  const raw = hospital?.mobileSessionLimit;
+  if (Number.isInteger(raw) && raw >= 1) return raw;
+  return config.MOBILE_SESSION_LIMIT;
+};
+
+/**
+ * Parse and validate a mobileSessionLimit value from JSON or multipart/form-data.
+ * Empty string / null / undefined means "unset" (fall back to global default).
+ */
+export const parseMobileSessionLimitInput = (raw) => {
+  if (raw === undefined || raw === null || raw === "") {
+    return { valid: true, value: null };
+  }
+  const str = String(raw).trim();
+  if (!/^\d+$/.test(str)) {
+    return { valid: false, message: "Mobile device limit must be a whole number between 1 and 50" };
+  }
+  const num = Number.parseInt(str, 10);
+  if (num < 1 || num > 50) {
+    return { valid: false, message: "Mobile device limit must be a whole number between 1 and 50" };
+  }
+  return { valid: true, value: num };
+};
+
+/**
  * Create new session
  * @param {string} hospitalId - Hospital ID
  * @param {string} deviceId - Device identifier (fingerprint)
@@ -30,8 +59,14 @@ export const createSession = async (hospitalId, deviceId, ipAddress, userAgent, 
     //     OLDEST (by createdAt) so there's room for this new one — leaving
     //     the previous device logged in alongside the new one.
     //   Web: multiple concurrent sessions allowed (read-only portal).
-    const MOBILE_SESSION_LIMIT = config.MOBILE_SESSION_LIMIT;
-    // Pre-create eviction: makes the common path produce 2 sessions.
+    let mobileSessionLimit = config.MOBILE_SESSION_LIMIT;
+    if (isMobile) {
+      const hospitalLimitDoc = await Hospital.findById(hospitalId)
+        .select("mobileSessionLimit")
+        .lean();
+      mobileSessionLimit = resolveMobileSessionLimit(hospitalLimitDoc);
+    }
+    // Pre-create eviction: makes the common path produce `mobileSessionLimit` sessions.
     // A second post-create sweep below catches the race where two logins
     // both pass this check at the same time.
     if (isMobile) {
@@ -46,7 +81,7 @@ export const createSession = async (hospitalId, deviceId, ipAddress, userAgent, 
         .select("_id userAgent")
         .lean();
 
-      const toRevokeCount = Math.max(0, activeMobile.length - (MOBILE_SESSION_LIMIT - 1));
+      const toRevokeCount = Math.max(0, activeMobile.length - (mobileSessionLimit - 1));
       if (toRevokeCount > 0) {
         const victims = activeMobile.slice(0, toRevokeCount);
         const idsToRevoke = victims.map((s) => s._id);
@@ -64,6 +99,7 @@ export const createSession = async (hospitalId, deviceId, ipAddress, userAgent, 
             oldDevice: oldDeviceUA,
             newDevice: userAgent,
             reason: "SESSION_LIMIT_EXCEEDED",
+            limit: mobileSessionLimit,
           }))
           .catch((e) => logger.error({ event: "mail_failed", reason: "session_revoked", err: e }, "[Token] session-revoked email failed"));
       }
@@ -130,7 +166,7 @@ export const createSession = async (hospitalId, deviceId, ipAddress, userAgent, 
         .select("_id userAgent")
         .lean();
 
-      const surplus = activeAfter.length - MOBILE_SESSION_LIMIT;
+      const surplus = activeAfter.length - mobileSessionLimit;
       if (surplus > 0) {
         const victims = activeAfter
           .filter((s) => String(s._id) !== String(session._id))
@@ -149,6 +185,7 @@ export const createSession = async (hospitalId, deviceId, ipAddress, userAgent, 
               oldDevice: victims[0]?.userAgent || null,
               newDevice: userAgent,
               reason: "SESSION_LIMIT_EXCEEDED",
+              limit: mobileSessionLimit,
             }))
             .catch((e) => logger.error({ event: "mail_failed", reason: "race_sweep", err: e }, "[Token] race-sweep email failed"));
         }

@@ -23,6 +23,7 @@ import {
 } from "../services/redis.service.js";
 import getClientIp from "../utils/clientIp.js";
 import { uploadBuffer } from "../services/storage.service.js";
+import { parseMobileSessionLimitInput } from "../services/token.service.js";
 
 /**
  * Get all hospitals (cursor-paginated, admin-only).
@@ -193,7 +194,21 @@ export const getHospitalById = async (req, res) => {
 export const updateHospital = async (req, res) => {
   try {
     const { id } = req.params;
-    const { hospitalName, email, phone, address, isActive } = req.body;
+    const { hospitalName, email, phone, address, isActive, mobileSessionLimit } = req.body;
+    // verifyAdminOrSelf sets req.isSelf=true even when an admin edits their own record.
+    const isAdminCaller = req.hospital?.role === "admin" || !req.isSelf;
+
+    // Validate mobileSessionLimit when provided by an admin
+    let parsedLimit = null;
+    if (isAdminCaller && mobileSessionLimit !== undefined) {
+      parsedLimit = parseMobileSessionLimitInput(mobileSessionLimit);
+      if (!parsedLimit.valid) {
+        return res.status(400).json({
+          success: false,
+          message: parsedLimit.message,
+        });
+      }
+    }
 
     // Validate inputs (address is optional)
     if (!hospitalName || !email || !phone) {
@@ -233,6 +248,7 @@ export const updateHospital = async (req, res) => {
       phone: hospital.phone,
       address: hospital.address,
       isActive: hospital.isActive,
+      mobileSessionLimit: hospital.mobileSessionLimit ?? null,
     };
 
     // Check if email is already taken by another hospital
@@ -269,13 +285,16 @@ export const updateHospital = async (req, res) => {
     hospital.phone = normalizedPhone;
     if (address !== undefined) hospital.address = address;
 
-    // Only admins can change isActive status
+    // Only admins can change isActive status or mobileSessionLimit
     const wasActive = hospital.isActive;
     let activeTransition = null; // "disabled" | "enabled" | null
     if (!req.isSelf && isActive !== undefined) {
       hospital.isActive = isActive;
       if (wasActive && !isActive) activeTransition = "disabled";
       else if (!wasActive && isActive) activeTransition = "enabled";
+    }
+    if (isAdminCaller && parsedLimit !== null) {
+      hospital.mobileSessionLimit = parsedLimit.value;
     }
 
     // Handle logo upload if provided
@@ -304,6 +323,7 @@ export const updateHospital = async (req, res) => {
     if (preChange.phone !== hospital.phone) changedFields.push("phone");
     if ((preChange.address || "") !== (hospital.address || "")) changedFields.push("address");
     if (preChange.isActive !== hospital.isActive) changedFields.push("isActive");
+    if (preChange.mobileSessionLimit !== (hospital.mobileSessionLimit ?? null)) changedFields.push("mobileSessionLimit");
 
     AuditLog.create({
       userId: hospital._id,

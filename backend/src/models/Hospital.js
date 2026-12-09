@@ -111,6 +111,14 @@ const hospitalSchema = new mongoose.Schema(
       securityAlerts: { type: Boolean, default: true },
       marketing: { type: Boolean, default: false },
     },
+
+    // Per-hospital concurrent mobile device limit. null = use global config.MOBILE_SESSION_LIMIT.
+    mobileSessionLimit: {
+      type: Number,
+      min: 1,
+      max: 50,
+      default: null,
+    },
   },
   {
     timestamps: true,
