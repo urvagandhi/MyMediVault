@@ -638,6 +638,7 @@ export const HospitalRegistration: React.FC = () => {
               email: "",
               phoneNumber: "",
               address: "",
+              mobileSessionLimit: "2",
             });
             setLogoFile(null);
             setLogoPreview(null);
