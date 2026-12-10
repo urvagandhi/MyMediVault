@@ -78,7 +78,7 @@ android {
         }
         debug {
             // Debug builds hit the Render staging environment and use Cloudinary.
-            buildConfigField "String", "BASE_URL", "\"https://hospital-management-8lbf.onrender.com\""
+            buildConfigField "String", "BASE_URL", "\"http://10.0.2.2:5001\""
             buildConfigField "String", "STORAGE_PROVIDER", "\"cloudinary\""
             buildConfigField "int", "MAX_UPLOAD_SIZE_MB", "10"
             buildConfigField "int", "MAX_SCAN_PAGES", "20"
