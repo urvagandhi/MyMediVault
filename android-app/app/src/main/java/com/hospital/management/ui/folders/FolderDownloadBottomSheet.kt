@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -103,15 +104,15 @@ object FolderDownloadBottomSheet {
             }
 
             val primaryColor = ContextCompat.getColor(context, R.color.primary)
-            val primary50 = ContextCompat.getColor(context, R.color.primary_50)
+            val selectedBg = ColorUtils.setAlphaComponent(primaryColor, 28)
             val surfaceColor = ContextCompat.getColor(context, R.color.surface)
             val variantColor = ContextCompat.getColor(context, R.color.surface_variant)
-            val borderNeutral = Color.parseColor("#E2E8F0")
+            val borderNeutral = ContextCompat.getColor(context, R.color.color_glass_stroke)
 
             // Merged card
             val mergedSelected = selectedMode == "merged"
             cardMerged.strokeColor = if (mergedSelected) primaryColor else borderNeutral
-            cardMerged.setCardBackgroundColor(if (mergedSelected) primary50 else surfaceColor)
+            cardMerged.setCardBackgroundColor(if (mergedSelected) selectedBg else surfaceColor)
 
             // Per-folder card
             cardPerFolder.isEnabled = !perFolderDisabled
@@ -124,7 +125,7 @@ object FolderDownloadBottomSheet {
                 cardPerFolder.alpha = 1.0f
                 val perSelected = selectedMode == "per-folder"
                 cardPerFolder.strokeColor = if (perSelected) primaryColor else borderNeutral
-                cardPerFolder.setCardBackgroundColor(if (perSelected) primary50 else surfaceColor)
+                cardPerFolder.setCardBackgroundColor(if (perSelected) selectedBg else surfaceColor)
             }
         }
 

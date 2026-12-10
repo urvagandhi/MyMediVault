@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
@@ -65,17 +66,21 @@ class FolderSelectAdapter(
         holder.card.isEnabled = !isEmpty
         holder.card.isClickable = !isEmpty
 
+        val strokeNeutral = ContextCompat.getColor(context, R.color.color_glass_stroke)
+        val primaryColor = ContextCompat.getColor(context, R.color.primary)
+        val selectedBg = ColorUtils.setAlphaComponent(primaryColor, 28)
+
         if (isEmpty) {
             holder.card.alpha = 0.45f
-            holder.card.strokeColor = Color.parseColor("#E2E8F0")
+            holder.card.strokeColor = strokeNeutral
             holder.card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.surface_variant))
         } else if (isChecked) {
             holder.card.alpha = 1.0f
-            holder.card.strokeColor = ContextCompat.getColor(context, R.color.primary)
-            holder.card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.primary_50))
+            holder.card.strokeColor = primaryColor
+            holder.card.setCardBackgroundColor(selectedBg)
         } else {
             holder.card.alpha = 1.0f
-            holder.card.strokeColor = Color.parseColor("#E2E8F0")
+            holder.card.strokeColor = strokeNeutral
             holder.card.setCardBackgroundColor(ContextCompat.getColor(context, R.color.surface))
         }
 
