@@ -446,24 +446,17 @@ class FolderViewActivity : BaseActivity() {
     // ─── PDF Download ───────────────────────────────────────────
 
     private fun showPdfModeDialog() {
-        val modes = arrayOf(
-            "One merged PDF\nAll folders combined into a single file",
-            "One PDF per folder\nEach folder as separate PDF, downloaded as ZIP"
-        )
-        var selectedMode = 0
-
-        AlertDialog.Builder(this)
-            .setTitle("Download as PDF")
-            .setSingleChoiceItems(modes, 0) { _, which -> selectedMode = which }
-            .setPositiveButton("Download") { _, _ ->
-                val mode = if (selectedMode == 0) "merged" else "per-folder"
-                downloadPdf(mode)
+        val folders = patientViewModel.currentPatient.value?.folders ?: emptyList()
+        FolderDownloadBottomSheet.showPdfSheet(
+            context = this,
+            folders = folders,
+            onConfirm = { mode, selectedFolders ->
+                downloadPdf(mode, selectedFolders)
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+        )
     }
 
-    private fun downloadPdf(mode: String) {
+    private fun downloadPdf(mode: String, selectedFolders: List<String>) {
         if (isDownloading) return
         isDownloading = true
         // Filename + mime depend on mode: per-folder bundles each folder as a
@@ -478,15 +471,19 @@ class FolderViewActivity : BaseActivity() {
 
         // Body is a typed JSON object — Gson + R8 fragility doesn't apply
         // here because we hand-build the string ourselves.
-        val bodyJson = JSONObject().put("mode", mode).toString()
+        val bodyJson = JSONObject()
+            .put("mode", mode)
+            .put("selectedFolders", JSONArray(selectedFolders))
+            .toString()
 
+        val selectionKey = selectedFolders.joinToString(",").hashCode().toString()
         enqueueBulkDownloadWorker(
             relativePath = "/api/patients/$patientId/download/pdf",
             fileName = fileName,
             mimeType = mime,
             method = "POST",
             requestBodyJson = bodyJson,
-            uniqueWorkName = "patient_pdf_${patientId}_$mode",
+            uniqueWorkName = "patient_pdf_${patientId}_${mode}_$selectionKey",
             targetSizeMb = 10
         )
         Snackbar.make(findViewById<View>(android.R.id.content),
@@ -500,117 +497,14 @@ class FolderViewActivity : BaseActivity() {
 
     private fun handleZipDownload() {
         if (isDownloading) return
-        isDownloading = true
-        val rootView = findViewById<View>(android.R.id.content)
-
-        lifecycleScope.launch {
-            try {
-                Snackbar.make(rootView, "Checking file sizes...", Snackbar.LENGTH_SHORT).show()
-                val apiService = RetrofitClient.getApiService(this@FolderViewActivity)
-                val checkResponse = withContext(Dispatchers.IO) {
-                    apiService.checkZipSize(patientId)
-                }
-
-                if (!checkResponse.isSuccessful || checkResponse.body() == null) {
-                    // Size check failed — download anyway
-                    triggerZipDownload(null)
-                    return@launch
-                }
-
-                val body = checkResponse.body()!!
-                val overLimit = body["overLimit"] as? Boolean ?: false
-
-                if (!overLimit) {
-                    triggerZipDownload(null)
-                } else {
-                    isDownloading = false
-                    val totalSize = (body["totalSize"] as? Number)?.toLong() ?: 0
-                    val foldersRaw = body["folders"] as? List<*>
-                    showZipFolderPickerDialog(totalSize, foldersRaw)
-                }
-            } catch (e: Exception) {
-                isDownloading = false
-                Snackbar.make(rootView, "Download failed: ${e.message}", Snackbar.LENGTH_LONG).show()
+        val folders = patientViewModel.currentPatient.value?.folders ?: emptyList()
+        FolderDownloadBottomSheet.showZipSheet(
+            context = this,
+            folders = folders,
+            onConfirm = { selectedFolders ->
+                triggerZipDownload(selectedFolders)
             }
-        }
-    }
-
-    private fun showZipFolderPickerDialog(totalSize: Long, foldersRaw: List<*>?) {
-        data class FolderInfo(val name: String, val size: Long, val fileCount: Int, var checked: Boolean = true)
-
-        val folders = foldersRaw?.mapNotNull { item ->
-            val map = item as? Map<*, *> ?: return@mapNotNull null
-            FolderInfo(
-                name = map["name"] as? String ?: return@mapNotNull null,
-                size = (map["size"] as? Number)?.toLong() ?: 0,
-                fileCount = (map["fileCount"] as? Number)?.toInt() ?: 0
-            )
-        } ?: return
-
-        fun formatMB(bytes: Long): String = "%.1f MB".format(bytes / (1024.0 * 1024.0))
-
-        val layout = android.widget.LinearLayout(this)
-        layout.orientation = android.widget.LinearLayout.VERTICAL
-        layout.setPadding(50, 30, 50, 10)
-
-        val tvInfo = android.widget.TextView(this)
-        tvInfo.text = "Total: ${formatMB(totalSize)} — select folders to include"
-        tvInfo.setTextColor(android.graphics.Color.parseColor("#DC2626"))
-        tvInfo.textSize = 13f
-        tvInfo.setPadding(0, 0, 0, 20)
-        layout.addView(tvInfo)
-
-        val tvSelected = android.widget.TextView(this)
-        tvSelected.textSize = 14f
-        tvSelected.setPadding(0, 20, 0, 0)
-
-        val checkBoxes = mutableListOf<android.widget.CheckBox>()
-
-        fun updateSelectedSize() {
-            val sel = folders.filter { it.checked }.sumOf { it.size }
-            val isOver = sel > 10 * 1024 * 1024
-            tvSelected.text = "Selected: ${formatMB(sel)}" + if (isOver) " — still over 10 MB" else ""
-            tvSelected.setTextColor(
-                if (isOver) android.graphics.Color.parseColor("#DC2626")
-                else android.graphics.Color.parseColor("#374151")
-            )
-        }
-
-        for (f in folders) {
-            val row = android.widget.LinearLayout(this)
-            row.orientation = android.widget.LinearLayout.HORIZONTAL
-            row.setPadding(0, 8, 0, 8)
-
-            val cb = android.widget.CheckBox(this)
-            cb.isChecked = true
-            cb.text = "${f.name}  (${formatMB(f.size)}, ${f.fileCount} files)"
-            cb.textSize = 13f
-            cb.setOnCheckedChangeListener { _, isChecked ->
-                f.checked = isChecked
-                updateSelectedSize()
-            }
-            checkBoxes.add(cb)
-            row.addView(cb)
-            layout.addView(row)
-        }
-
-        layout.addView(tvSelected)
-        updateSelectedSize()
-
-        AlertDialog.Builder(this)
-            .setTitle("Download too large (${formatMB(totalSize)})")
-            .setView(layout)
-            .setPositiveButton("Download Selected") { _, _ ->
-                val selected = folders.filter { it.checked }.map { it.name }
-                if (selected.isEmpty()) {
-                    Toast.makeText(this, "Select at least one folder", Toast.LENGTH_SHORT).show()
-                } else {
-                    triggerZipDownload(selected)
-                }
-            }
-            .setNegativeButton("Cancel") { _, _ -> isDownloading = false }
-            .setOnCancelListener { isDownloading = false }
-            .show()
+        )
     }
 
     private fun triggerZipDownload(selectedFolders: List<String>?) {

@@ -48,6 +48,9 @@ async def run_ghostscript_explicit(
         "-dUseFlateCompression=true",
         "-dDetectDuplicateImages=true",
         "-dAutoRotatePages=/None",
+        "-dFIXEDMEDIA",
+        "-sPAPERSIZE=a4",
+        "-dPDFFitPage",
         "-dOmitInfoDate=true",
         "-dFastWebView=true",
         # Color Image Flags
