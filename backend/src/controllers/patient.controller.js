@@ -981,23 +981,58 @@ export const zipSizeCheck = async (req, res) => {
  * Download all files as ZIP (optionally filtered by selectedFolders).
  * Body: { selectedFolders?: ["Id", "Reports"] }
  */
+/**
+ * Parse optional folder selection from request body or query.
+ * Returns { hasExplicitEmpty: boolean, selections: string[] | null }.
+ */
+const parseFolderSelection = (req) => {
+  const { selectedFolders, folders } = req.body || {};
+  const explicitArray = Array.isArray(selectedFolders)
+    ? selectedFolders
+    : Array.isArray(folders)
+      ? folders
+      : null;
+
+  if (explicitArray !== null) {
+    const cleaned = explicitArray.map((s) => String(s).trim()).filter(Boolean);
+    return { hasExplicitEmpty: cleaned.length === 0, selections: cleaned.length > 0 ? cleaned : null };
+  }
+
+  if (typeof req.query?.selectedFolders === "string") {
+    const cleaned = req.query.selectedFolders.split(",").map((s) => s.trim()).filter(Boolean);
+    return { hasExplicitEmpty: cleaned.length === 0, selections: cleaned.length > 0 ? cleaned : null };
+  }
+
+  return { hasExplicitEmpty: false, selections: null };
+};
+
 export const downloadAllZip = async (req, res) => {
   try {
     const { patientId } = req.params;
     const hospitalId = req.hospital?.id;
-    const { selectedFolders, folders } = req.body || {};
-    const folderSelections = Array.isArray(selectedFolders) && selectedFolders.length > 0
-      ? selectedFolders
-      : Array.isArray(folders) && folders.length > 0
-        ? folders
-        : null;
+    const { hasExplicitEmpty, selections: folderSelections } = parseFolderSelection(req);
+
+    if (hasExplicitEmpty) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select at least one folder to download.",
+      });
+    }
 
     const patient = await patientService.getPatientById(hospitalId, patientId);
-    const foldersToInclude = folderSelections
-      ? patient.folders.filter((folder) =>
-        folderSelections.some((selected) => selected.toLowerCase() === folder.name.toLowerCase()),
-      )
-      : patient.folders;
+    const selectedSet = folderSelections
+      ? new Set(folderSelections.map((s) => s.toLowerCase()))
+      : null;
+    const nonEmptyFolders = patient.folders.filter(
+      (folder) => folder.files.length > 0 && (!selectedSet || selectedSet.has(folder.name.toLowerCase())),
+    );
+
+    if (nonEmptyFolders.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No non-empty folders selected for ZIP download.",
+      });
+    }
 
     logAudit(hospitalId, "PATIENT_EXPORT_ZIP", req, { patientId, selectedFolders: folderSelections || "all" });
 
@@ -1005,9 +1040,7 @@ export const downloadAllZip = async (req, res) => {
     res.setTimeout(600000);
 
     if (USE_COMPRESSION) {
-      const zipFolders = foldersToInclude
-        .filter((folder) => folder.files.length > 0)
-        .map((folder) => ({
+      const zipFolders = nonEmptyFolders.map((folder) => ({
           folderId: String(folder._id),
           displayName: folder.name,
           files: folder.files
@@ -1060,26 +1093,50 @@ export const downloadAllPdf = async (req, res) => {
     const { patientId } = req.params;
     const hospitalId = req.hospital?.id;
     const { mode } = req.body || {};
+    const { hasExplicitEmpty, selections: folderSelections } = parseFolderSelection(req);
+
+    if (hasExplicitEmpty) {
+      return res.status(400).json({
+        success: false,
+        message: "Please select at least one folder to download.",
+      });
+    }
 
     const patient = await patientService.getPatientById(hospitalId, patientId);
+    const selectedSet = folderSelections
+      ? new Set(folderSelections.map((s) => s.toLowerCase()))
+      : null;
+    const foldersWithFiles = patient.folders.filter(
+      (f) => f.files.length > 0 && (!selectedSet || selectedSet.has(f.name.toLowerCase())),
+    );
 
-    logAudit(hospitalId, "PATIENT_EXPORT_PDF", req, { patientId, mode: mode || "merged" });
+    if (foldersWithFiles.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No non-empty folders selected for PDF download.",
+      });
+    }
+
+    logAudit(hospitalId, "PATIENT_EXPORT_PDF", req, {
+      patientId,
+      mode: mode || "merged",
+      selectedFolders: folderSelections || "all",
+    });
 
     req.setTimeout(600000);
     res.setTimeout(600000);
 
     if (!USE_COMPRESSION) {
       if (mode === "per-folder") {
-        await pdfService.generatePatientPdfPerFolder(patient, res);
+        await pdfService.generatePatientPdfPerFolder(patient, res, folderSelections);
       } else {
-        await pdfService.generatePatientPdfMerged(patient, res);
+        await pdfService.generatePatientPdfMerged(patient, res, folderSelections);
       }
       return;
     }
 
     // ── Compression service path ──
     const start = Date.now();
-    const foldersWithFiles = patient.folders.filter((f) => f.files.length > 0);
 
     // Helper: build source_pdfs + files_info for a folder
     const buildFolderPayload = (folder) => ({

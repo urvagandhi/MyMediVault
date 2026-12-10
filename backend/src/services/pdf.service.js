@@ -325,11 +325,20 @@ export const generateFolderPdf = async (patient, folderName, res) => {
  * MODE "merged": All folders' files into a single PDF with section headers.
  * Streams result to res.
  */
-export const generatePatientPdfMerged = async (patient, res) => {
+const filterSelectedFolders = (folders, selectedFolders) => {
+  if (!Array.isArray(selectedFolders) || selectedFolders.length === 0) {
+    return folders;
+  }
+  const selectedSet = new Set(selectedFolders.map((s) => String(s).toLowerCase()));
+  return folders.filter((f) => selectedSet.has(f.name.toLowerCase()));
+};
+
+export const generatePatientPdfMerged = async (patient, res, selectedFolders = null) => {
   const filename = `${safeName(patient.patientName)}_all_records.pdf`;
   const merged = await PDFDocument.create();
+  const targetFolders = filterSelectedFolders(patient.folders, selectedFolders);
 
-  for (const folder of patient.folders) {
+  for (const folder of targetFolders) {
     if (folder.files.length === 0) continue;
 
     // Fetch + load once per folder
@@ -390,7 +399,7 @@ export const generatePatientPdfMerged = async (patient, res) => {
  * MODE "per-folder": One PDF per folder, bundled into a ZIP.
  * Streams ZIP to res.
  */
-export const generatePatientPdfPerFolder = async (patient, res) => {
+export const generatePatientPdfPerFolder = async (patient, res, selectedFolders = null) => {
   const { ZipArchive } = await import("archiver");
   const filename = `${safeName(patient.patientName)}_records_by_folder.zip`;
 
@@ -400,7 +409,9 @@ export const generatePatientPdfPerFolder = async (patient, res) => {
   const archive = new ZipArchive({ zlib: { level: 9 } });
   archive.pipe(res);
 
-  for (const folder of patient.folders) {
+  const targetFolders = filterSelectedFolders(patient.folders, selectedFolders);
+
+  for (const folder of targetFolders) {
     if (folder.files.length === 0) continue;
 
     const fileResults = await fetchFolderFiles(folder);
