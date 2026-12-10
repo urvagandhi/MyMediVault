@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout 
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_splash_gradient">
-
     <!-- Logo Container with Glow Effect -->
     <View
         android:id="@+id/viewGlow"
@@ -17,7 +18,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintVertical_bias="0.4" />
-
     <ImageView
         android:id="@+id/ivLogo"
         android:layout_width="120dp"
@@ -29,7 +29,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintVertical_bias="0.4" />
-
     <LinearLayout
         android:id="@+id/llAppName"
         android:layout_width="wrap_content"
@@ -40,7 +39,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/ivLogo">
-
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -49,7 +47,6 @@
             android:textSize="32sp"
             android:fontFamily="@font/inter_bold"
             android:letterSpacing="-0.02" />
-
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -59,7 +56,6 @@
             android:fontFamily="@font/inter_bold"
             android:letterSpacing="-0.02" />
     </LinearLayout>
-
     <TextView
         android:id="@+id/tvTagline"
         android:layout_width="wrap_content"
@@ -73,7 +69,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/llAppName" />
-
     <!-- Loading Indicator -->
     <ProgressBar
         android:id="@+id/progressBar"
@@ -85,7 +80,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvTagline"
         app:layout_constraintVertical_bias="0.3" />
-
     <TextView
         android:id="@+id/tvLoading"
         android:layout_width="wrap_content"
@@ -99,13 +93,12 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/progressBar" />
-
     <!-- Version Text at Bottom -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginBottom="@dimen/space_2xl"
-        android:text="v1.0.0"
+        android:text="v1.0.1"
         android:textColor="@android:color/white"
         android:alpha="0.5"
         android:textSize="12sp"
@@ -113,5 +106,4 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
-
 </androidx.constraintlayout.widget.ConstraintLayout>
