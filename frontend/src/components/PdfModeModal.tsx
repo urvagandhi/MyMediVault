@@ -1,23 +1,41 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import Spinner from "./Spinner";
+import FolderSelectionGrid, { SelectableFolder } from "./FolderSelectionGrid";
 
 type PdfMode = "merged" | "per-folder";
 
 interface PdfModeModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (mode: PdfMode) => void;
+  folders: SelectableFolder[];
+  onConfirm: (mode: PdfMode, selectedFolders: string[]) => void;
   loading?: boolean;
 }
 
 const PdfModeModal: React.FC<PdfModeModalProps> = ({
   isOpen,
   onClose,
+  folders,
   onConfirm,
   loading = false,
 }) => {
   const [selected, setSelected] = useState<PdfMode>("merged");
+  const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedFolders(
+        folders.filter((f) => f.files.length > 0).map((f) => f.name),
+      );
+    }
+  }, [isOpen, folders]);
+
+  useEffect(() => {
+    if (selectedFolders.length <= 1 && selected === "per-folder") {
+      setSelected("merged");
+    }
+  }, [selectedFolders.length, selected]);
 
   if (!isOpen) return null;
 
@@ -39,60 +57,86 @@ const PdfModeModal: React.FC<PdfModeModalProps> = ({
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center">
       <div className="absolute inset-0 bg-neutral-900/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-surface-white rounded-2xl shadow-modal ring-1 ring-neutral-200 max-w-md w-full mx-4 p-6">
+      <div className="relative bg-surface-white rounded-2xl shadow-modal ring-1 ring-neutral-200 max-w-2xl w-full mx-4 p-6">
         <h2 className="text-xl font-bold text-gray-900">Download as PDF</h2>
-        <p className="text-sm text-gray-500 mt-1">Choose how you want to receive the files.</p>
+        <p className="text-sm text-gray-500 mt-1">
+          Select the folders to include and choose how you want to receive the files.
+        </p>
 
-        <div className="mt-4 space-y-3">
-          {options.map((opt) => (
-            <button
-              key={opt.mode}
-              onClick={() => setSelected(opt.mode)}
-              className={`w-full text-left p-4 rounded-xl border-2 transition-all ${
-                selected === opt.mode
-                  ? "border-blue-600 bg-blue-50"
-                  : "border-gray-200 hover:border-gray-300"
-              }`}
-            >
-              <div className="flex items-start space-x-3">
-                <svg
-                  className={`w-6 h-6 mt-0.5 ${
-                    selected === opt.mode ? "text-blue-600" : "text-gray-400"
-                  }`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d={opt.icon}
-                  />
-                </svg>
-                <div>
-                  <p className="text-sm font-semibold text-gray-900">{opt.title}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{opt.subtitle}</p>
+        <div className="mt-4">
+          <FolderSelectionGrid
+            folders={folders}
+            selectedFolders={selectedFolders}
+            onChange={setSelectedFolders}
+          />
+        </div>
+
+        <div className="mt-4">
+          <span className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+            PDF Format
+          </span>
+          <div className="grid grid-cols-2 gap-2.5">
+          {options.map((opt) => {
+            const isOptionDisabled = opt.mode === "per-folder" && selectedFolders.length <= 1;
+            const isSelected = selected === opt.mode && !isOptionDisabled;
+
+            return (
+              <button
+                key={opt.mode}
+                type="button"
+                disabled={isOptionDisabled}
+                onClick={() => setSelected(opt.mode)}
+                className={`w-full text-left p-4 rounded-xl border-2 transition-all ${
+                  isOptionDisabled
+                    ? "border-gray-200 bg-gray-50 opacity-50 cursor-not-allowed"
+                    : isSelected
+                      ? "border-blue-600 bg-blue-50"
+                      : "border-gray-200 hover:border-gray-300"
+                }`}
+              >
+                <div className="flex items-start space-x-3">
+                  <svg
+                    className={`w-6 h-6 mt-0.5 ${
+                      isSelected ? "text-blue-600" : "text-gray-400"
+                    }`}
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d={opt.icon}
+                    />
+                  </svg>
+                  <div>
+                    <p className="text-sm font-semibold text-gray-900">{opt.title}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{opt.subtitle}</p>
+                  </div>
                 </div>
-              </div>
-            </button>
-          ))}
+              </button>
+            );
+          })}
+          </div>
         </div>
 
         <div className="mt-5 flex justify-end space-x-3">
           <button
+            type="button"
             onClick={onClose}
             className="px-4 py-2 text-sm text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={() => {
               onClose();
-              onConfirm(selected);
+              onConfirm(selected, selectedFolders);
             }}
-            disabled={loading}
-            className="px-4 py-2 text-sm text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 flex items-center space-x-2"
+            disabled={loading || selectedFolders.length === 0}
+            className="px-4 py-2 text-sm text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
           >
             {loading && <Spinner variant="scan" size="sm" />}
             <span>Download</span>
