@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import PdfModeModal from "../components/PdfModeModal";
 import Spinner from "../components/Spinner";
+import ZipDownloadModal from "../components/ZipDownloadModal";
 import ZipSizeModal from "../components/ZipSizeModal";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useDownload } from "../hooks/useDownload";
@@ -53,6 +54,7 @@ const PatientDetails: React.FC = () => {
     totalSize: number;
     folders: SizeCheckFolder[];
   }>({ open: false, totalSize: 0, folders: [] });
+  const [zipDownloadModal, setZipDownloadModal] = useState(false);
   const [pdfModal, setPdfModal] = useState(false);
 
   const [syncing, setSyncing] = useState(false);
@@ -168,7 +170,7 @@ const PatientDetails: React.FC = () => {
   };
  
   const handleDownloadAllZip = () => {
-    triggerZipDownload();
+    setZipDownloadModal(true);
   };
 
   // const handleDownloadAllZip = async () => {
@@ -232,14 +234,14 @@ const PatientDetails: React.FC = () => {
     setPdfModal(true);
   };
 
-  const triggerPdfDownload = async (mode: "merged" | "per-folder") => {
+  const triggerPdfDownload = async (mode: "merged" | "per-folder", selectedFolders: string[]) => {
     if (!patientId || !patient) return;
     setPdfModal(false);
     setPdfLoading(true);
     const taskId = startDownload({ status: "preparing", message: "Merging and optimizing patient records...", targetSizeMb: 10 });
     let failed = false;
     try {
-      const response = await api.postBlob(`/patients/${patientId}/download/pdf`, { mode }, {
+      const response = await api.postBlob(`/patients/${patientId}/download/pdf`, { mode, selectedFolders }, {
         timeout: 600000,
         onDownloadProgress: (progressEvent: any) => {
           if (progressEvent.total) {
@@ -617,10 +619,18 @@ const PatientDetails: React.FC = () => {
         folders={zipModal.folders}
         loading={zipLoading}
       />
+      <ZipDownloadModal
+        isOpen={zipDownloadModal}
+        onClose={() => setZipDownloadModal(false)}
+        folders={patient.folders}
+        onConfirm={(selected) => triggerZipDownload(selected)}
+        loading={zipLoading}
+      />
       <PdfModeModal
         isOpen={pdfModal}
         onClose={() => setPdfModal(false)}
-        onConfirm={(mode) => triggerPdfDownload(mode)}
+        folders={patient.folders}
+        onConfirm={(mode, selectedFolders) => triggerPdfDownload(mode, selectedFolders)}
         loading={pdfLoading}
       />
 
