@@ -13,6 +13,9 @@ object FolderColorMode {
 
     private val COLOR_FOLDER_SLUGS: Set<String> = setOf(
         "id",
+        "id, health id and policy",
+        "health id",
+        "policy",
         "insurance"
     )
 

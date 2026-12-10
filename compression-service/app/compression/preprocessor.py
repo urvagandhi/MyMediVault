@@ -146,14 +146,14 @@ def _process_single_image(
             elif not tier_config["grayscale"] and final_img.mode == "RGBA":
                 final_img = final_img.convert("RGB")
 
-            # Save as JPEG — optimize=False is ~30% faster encoding
-            # with negligible file size difference on scanned images.
+            # Save as JPEG with Huffman optimization (lossless ~5-10% size reduction).
             out_path = processed_dir / f"page_{i:04d}.jpg"
             final_img.save(
                 out_path,
                 "JPEG",
                 quality=tier_config["quality"],
                 subsampling=tier_config["subsampling"],
+                optimize=True,
             )
 
         return (i, out_path)
@@ -196,8 +196,8 @@ def process_images_for_tier(
     if target_dpi < ABSOLUTE_FLOOR_DPI:
         target_dpi = ABSOLUTE_FLOOR_DPI
 
-    # For aggressive tiers, use NEAREST (much faster, quality already low)
-    resample_method = Image.Resampling.NEAREST if tier >= 3 else Image.Resampling.BILINEAR
+    # Use BILINEAR across all tiers so lower-DPI text and IDs remain readable.
+    resample_method = Image.Resampling.BILINEAR
 
     processed_dir = tier_dir / "processed"
     processed_dir.mkdir(parents=True, exist_ok=True)

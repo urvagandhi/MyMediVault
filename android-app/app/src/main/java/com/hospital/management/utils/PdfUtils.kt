@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -20,8 +21,9 @@ import kotlin.math.roundToInt
 object PdfUtils {
 
     private const val TAG = "PdfUtils"
-    private const val A4_WIDTH = 1654   // 200 DPI × 210 mm
-    private const val A4_HEIGHT = 2339  // 200 DPI × 297 mm
+    // PDF PageInfo dimensions are in PostScript points (72 DPI): A4 = 595 × 842 pt.
+    private const val A4_WIDTH_PT = 595
+    private const val A4_HEIGHT_PT = 842
 
     /** Returned by both public functions so callers can record which profile fired. */
     data class PdfResult(val file: File, val profileUsed: Int)
@@ -41,19 +43,19 @@ object PdfUtils {
         // Profile 0 (primary, spec): 200 DPI A4, quality 80.
         // Uses BuildConfig.MAX_UPLOAD_SIZE_MB as the limit.
         CompressionProfile(
-            pageWidth = A4_WIDTH, pageHeight = A4_HEIGHT,
+            pageWidth = A4_WIDTH_PT, pageHeight = A4_HEIGHT_PT,
             maxSourceDimension = 2600, maxBitmapWidth = 1654,
             jpegQuality = 80, maxOutputBytes = com.hospital.management.BuildConfig.MAX_UPLOAD_SIZE_MB * 1024L * 1024L - (1024 * 1024) // 1MB buffer
         ),
         // Profile 1 (fallback): load source smaller.
         CompressionProfile(
-            pageWidth = A4_WIDTH, pageHeight = A4_HEIGHT,
+            pageWidth = A4_WIDTH_PT, pageHeight = A4_HEIGHT_PT,
             maxSourceDimension = 2000, maxBitmapWidth = 1240,
             jpegQuality = 80, maxOutputBytes = (com.hospital.management.BuildConfig.MAX_UPLOAD_SIZE_MB * 0.7).toLong() * 1024L * 1024L
         ),
         // Profile 2 (last resort): lower quality floor, no size gate.
         CompressionProfile(
-            pageWidth = A4_WIDTH, pageHeight = A4_HEIGHT,
+            pageWidth = A4_WIDTH_PT, pageHeight = A4_HEIGHT_PT,
             maxSourceDimension = 1600, maxBitmapWidth = 1040,
             jpegQuality = 72, maxOutputBytes = Long.MAX_VALUE
         )
@@ -191,19 +193,21 @@ object PdfUtils {
                     val canvas: Canvas = page.canvas
                     canvas.drawColor(Color.WHITE)
 
-                    val scaledBitmap = Bitmap.createScaledBitmap(
-                        bitmap,
-                        pageInfo.pageWidth,
-                        pageInfo.pageHeight,
-                        true
+                    // Scale proportionally to fit within the A4 point canvas without stretching
+                    // (preserves aspect ratio for landscape IDs/cards and retains full bitmap DPI).
+                    val scale = minOf(
+                        pageInfo.pageWidth.toFloat() / bitmap.width,
+                        pageInfo.pageHeight.toFloat() / bitmap.height
                     )
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
-                    canvas.drawBitmap(scaledBitmap, 0f, 0f, paint)
-                    pdfDocument.finishPage(page)
+                    val drawWidth = bitmap.width * scale
+                    val drawHeight = bitmap.height * scale
+                    val left = (pageInfo.pageWidth - drawWidth) / 2f
+                    val top = (pageInfo.pageHeight - drawHeight) / 2f
+                    val destRect = RectF(left, top, left + drawWidth, top + drawHeight)
 
-                    if (scaledBitmap !== bitmap && !scaledBitmap.isRecycled) {
-                        scaledBitmap.recycle()
-                    }
+                    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+                    canvas.drawBitmap(bitmap, null, destRect, paint)
+                    pdfDocument.finishPage(page)
                 } finally {
                     if (!bitmap.isRecycled) {
                         bitmap.recycle()
@@ -309,13 +313,13 @@ object PdfUtils {
         val bytes = stream.toByteArray()
         stream.close()
         val options = BitmapFactory.Options().apply {
-            inPreferredConfig = Bitmap.Config.RGB_565
+            inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: bitmap
     }
 
     private fun toGrayscale(bitmap: Bitmap): Bitmap {
-        val output = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.RGB_565)
+        val output = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val colorMatrix = ColorMatrix().apply { setSaturation(0f) }
