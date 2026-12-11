@@ -111,8 +111,12 @@ export const HospitalRegistration: React.FC = () => {
     // Allow the same file to be re-picked after removing
     e.target.value = "";
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setErrors((p) => ({ ...p, logo: "Please select an image file" }));
+    const allowedTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+    if (!allowedTypes.has(file.type) || !/\.(jpe?g|png|gif|webp)$/i.test(file.name)) {
+      setErrors((p) => ({
+        ...p,
+        logo: "Only JPEG, PNG, GIF, or WebP images are allowed",
+      }));
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -219,7 +223,7 @@ export const HospitalRegistration: React.FC = () => {
                   <input
                     type="file"
                     className="hidden"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
                     onChange={handleLogoChange}
                   />
                 </label>
@@ -257,12 +261,12 @@ export const HospitalRegistration: React.FC = () => {
                 Upload logo
               </span>
               <span className="text-xs text-neutral-400 mt-1">
-                PNG, JPG, GIF up to 2 MB
+                PNG, JPG, GIF, WebP up to 2 MB
               </span>
               <input
                 type="file"
                 className="hidden"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/gif,image/webp"
                 onChange={handleLogoChange}
               />
             </label>
