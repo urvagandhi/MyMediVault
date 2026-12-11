@@ -18,6 +18,6 @@ def compute_content_hash(
     parts = [f"{p.public_id}:{p.uploaded_at}" for p in sorted_pdfs]
     parts.append(f"target_size_mb={target_size_mb}")
     parts.append(f"has_cover={has_cover}")
-    parts.append("v2")
+    parts.append("v3")
     payload = "|".join(parts)
     return hashlib.sha256(payload.encode()).hexdigest()
