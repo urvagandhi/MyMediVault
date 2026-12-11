@@ -120,7 +120,7 @@ jest.unstable_mockModule("../services/push.service.js", () => ({
   notifySessionRevoked: jest.fn(async () => {}),
 }));
 jest.unstable_mockModule("../services/storage.service.js", () => ({
-  uploadBuffer: jest.fn(async () => ({ success: false })),
+  uploadBuffer: jest.fn(async () => ({ success: true, url: "https://cdn.example.com/logo.png" })),
 }));
 jest.unstable_mockModule("../services/geoip.service.js", () => ({
   geolocateIp: jest.fn(async () => null),
@@ -345,6 +345,27 @@ describe("updateHospital mobileSessionLimit regression", () => {
     await updateHospital(blankReq, blankRes);
     expect(blankRes.statusCode).toBe(200);
     expect(hospitalStore.get("h-1").mobileSessionLimit).toBeNull();
+  });
+
+  test("updating hospital with a new logo file succeeds and audits logoUrl", async () => {
+    const req = makeReq({
+      params: { id: "h-1" },
+      isSelf: false,
+      hospital: { id: "admin-1", role: "admin" },
+      file: { buffer: Buffer.from("fake-png"), mimetype: "image/png" },
+      body: {
+        hospitalName: "Target Hospital",
+        email: "target@example.com",
+        phone: "9876543210",
+      },
+    });
+    const res = makeRes();
+
+    await updateHospital(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(hospitalStore.get("h-1").logoUrl).toBe("https://cdn.example.com/logo.png");
+    expect(auditLogs[0]?.details?.changedFields).toContain("logoUrl");
   });
 });
 

@@ -241,8 +241,9 @@ export const HospitalsList: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setEditError("Please select an image file");
+    const allowedTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+    if (!allowedTypes.has(file.type) || !/\.(jpe?g|png|gif|webp)$/i.test(file.name)) {
+      setEditError("Only JPEG, PNG, GIF, or WebP images are allowed");
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -1289,7 +1290,7 @@ export const HospitalsList: React.FC = () => {
                           <input
                             type="file"
                             onChange={handleLogoChange}
-                            accept="image/*"
+                            accept="image/jpeg,image/png,image/gif,image/webp"
                             className="hidden"
                           />
                         </label>
@@ -1315,12 +1316,12 @@ export const HospitalsList: React.FC = () => {
                         Upload a logo
                       </span>
                       <p className="text-xs text-neutral-400 mt-1">
-                        PNG, JPG, GIF up to 2 MB
+                        PNG, JPG, GIF, WebP up to 2 MB
                       </p>
                       <input
                         type="file"
                         onChange={handleLogoChange}
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/gif,image/webp"
                         className="hidden"
                       />
                     </label>
