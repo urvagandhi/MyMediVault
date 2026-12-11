@@ -41,6 +41,60 @@ def _merge_pdfs_with_cover_worker(
     final.save(output_path, linearize=True)
     final.close()
 
+def _is_empty_icc_colorspace(cs) -> pikepdf.Name | None:
+    """Return fallback Device color space if cs is an empty/0-byte /ICCBased array."""
+    if not isinstance(cs, pikepdf.Array) or len(cs) < 2:
+        return None
+    if cs[0] != pikepdf.Name("/ICCBased"):
+        return None
+    icc_stream = cs[1]
+    if not isinstance(icc_stream, pikepdf.Stream):
+        return None
+    if len(icc_stream.read_raw_bytes()) > 0:
+        return None
+    n = int(icc_stream.get("/N", 3))
+    if n == 1:
+        return pikepdf.Name("/DeviceGray")
+    if n == 4:
+        return pikepdf.Name("/DeviceCMYK")
+    return pikepdf.Name("/DeviceRGB")
+
+
+def _sanitize_empty_icc_profiles(pdf_path: Path) -> None:
+    """Replace 0-byte /ICCBased color spaces with DeviceRGB/Gray/CMYK.
+
+    Apple CoreGraphics/PDFKit (macOS Preview & iOS) renders images blank white
+    when an /ICCBased ICC profile stream has Length 0.
+    """
+    modified = False
+    with pikepdf.open(pdf_path, allow_overwriting_input=True) as pdf:
+        for page in pdf.pages:
+            resources = page.get("/Resources")
+            if not isinstance(resources, pikepdf.Dictionary):
+                continue
+
+            cs_dict = resources.get("/ColorSpace")
+            if isinstance(cs_dict, pikepdf.Dictionary):
+                for key in list(cs_dict.keys()):
+                    fallback = _is_empty_icc_colorspace(cs_dict[key])
+                    if fallback is not None:
+                        cs_dict[key] = fallback
+                        modified = True
+
+            xobjects = resources.get("/XObject")
+            if isinstance(xobjects, pikepdf.Dictionary):
+                for key in list(xobjects.keys()):
+                    xobj = xobjects[key]
+                    if isinstance(xobj, pikepdf.Stream) and "/ColorSpace" in xobj:
+                        fallback = _is_empty_icc_colorspace(xobj["/ColorSpace"])
+                        if fallback is not None:
+                            xobj["/ColorSpace"] = fallback
+                            modified = True
+
+        if modified:
+            pdf.save(pdf_path, linearize=True)
+
+
 class CompressionPipeline:
     """Orchestrates the multi-stage compression process.
     
@@ -97,10 +151,11 @@ class CompressionPipeline:
                 )
                 digital_size = final_path.stat().st_size
                 if digital_size <= target_size_bytes:
+                    await loop.run_in_executor(cpu_pool, _sanitize_empty_icc_profiles, final_path)
                     return CompressionResult(
                         output_path=final_path,
                         tier_used=0,
-                        output_size_bytes=digital_size
+                        output_size_bytes=final_path.stat().st_size
                     )
                 # Digital-only compression didn't hit the target — fall through
                 # to the adaptive loop which does image extraction + GS tiers.
@@ -116,13 +171,16 @@ class CompressionPipeline:
                 pdf_type = PdfType.MIXED
 
             # Scanned / Mixed path uses the adaptive loop
-            return await run_adaptive_compression_loop(
+            result = await run_adaptive_compression_loop(
                 source_pdf,
                 target_size_bytes,
                 pdf_type,
                 work_dir,
                 job_id
             )
+            await loop.run_in_executor(cpu_pool, _sanitize_empty_icc_profiles, result.output_path)
+            result.output_size_bytes = result.output_path.stat().st_size
+            return result
 
         except Exception as e:
             logger.error(f"Pipeline failed: {e}", exc_info=True, extra={"job_id": job_id})

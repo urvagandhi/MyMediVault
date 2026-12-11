@@ -77,6 +77,11 @@ async def run_ghostscript_explicit(
             "-sColorConversionStrategy=Gray",
             "-dProcessColorModel=/DeviceGray",
         ])
+    else:
+        cmd.extend([
+            "-sColorConversionStrategy=RGB",
+            "-dProcessColorModel=/DeviceRGB",
+        ])
 
     cmd.append(str(input_path))
 
