@@ -298,6 +298,7 @@ export const updateHospital = async (req, res) => {
     }
 
     // Handle logo upload if provided
+    let logoUpdated = false;
     if (req.file) {
       const uploadResult = await uploadBuffer(req.file.buffer, {
         folder: "hospital/logos",
@@ -307,7 +308,7 @@ export const updateHospital = async (req, res) => {
       });
       if (uploadResult.success) {
         hospital.logoUrl = uploadResult.url;
-        changedFields.push("logoUrl");
+        logoUpdated = true;
       }
     }
 
@@ -318,6 +319,7 @@ export const updateHospital = async (req, res) => {
     // The activeTransition PROFILE_PATCHED entries below remain as richer,
     // purpose-specific records.
     const changedFields = [];
+    if (logoUpdated) changedFields.push("logoUrl");
     if (preChange.hospitalName !== hospital.hospitalName) changedFields.push("hospitalName");
     if (preChange.email !== hospital.email) changedFields.push("email");
     if (preChange.phone !== hospital.phone) changedFields.push("phone");
