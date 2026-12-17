@@ -162,6 +162,7 @@
                 android:textSize="13sp" />
 
             <!-- Register CTA -->
+            <!-- Disabled: no self-registration from mobile app
             <TextView
                 android:id="@+id/tvGoToRegister"
                 android:layout_width="wrap_content"
@@ -175,6 +176,7 @@
                 android:text="New hospital? Create an account"
                 android:textColor="@color/brand_primary"
                 android:textSize="14sp" />
+            -->
 
         </LinearLayout>
     </com.hospital.management.ui.components.GlassCardView>

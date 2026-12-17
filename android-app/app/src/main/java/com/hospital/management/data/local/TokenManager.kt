@@ -34,6 +34,8 @@ class TokenManager(private val context: Context) {
         private const val SUBSCRIPTION_EXPIRED = "subscription_expired"
         private const val SUBSCRIPTION_STATUS = "subscription_status"
         private const val SUBSCRIPTION_EXPIRES_AT = "subscription_expires_at"
+        private const val SUBSCRIPTION_TYPE = "subscription_type"
+        private const val SUBSCRIPTION_DAYS_REMAINING = "subscription_days_remaining"
     }
 
     private val prefs: SharedPreferences = createEncryptedPrefs()
@@ -245,11 +247,19 @@ class TokenManager(private val context: Context) {
         return !prefs.getString(ACCESS_TOKEN, null).isNullOrEmpty()
     }
 
-    suspend fun saveSubscriptionState(isExpired: Boolean, status: String?, expiresAt: String?) {
+    suspend fun saveSubscriptionState(
+        isExpired: Boolean,
+        status: String?,
+        expiresAt: String?,
+        subscriptionType: String? = null,
+        daysRemaining: Int? = null
+    ) {
         prefs.edit().apply {
             putBoolean(SUBSCRIPTION_EXPIRED, isExpired)
             if (status != null) putString(SUBSCRIPTION_STATUS, status) else remove(SUBSCRIPTION_STATUS)
             if (expiresAt != null) putString(SUBSCRIPTION_EXPIRES_AT, expiresAt) else remove(SUBSCRIPTION_EXPIRES_AT)
+            if (subscriptionType != null) putString(SUBSCRIPTION_TYPE, subscriptionType) else remove(SUBSCRIPTION_TYPE)
+            if (daysRemaining != null) putInt(SUBSCRIPTION_DAYS_REMAINING, daysRemaining) else remove(SUBSCRIPTION_DAYS_REMAINING)
             apply()
         }
     }
@@ -257,6 +267,11 @@ class TokenManager(private val context: Context) {
     suspend fun isSubscriptionExpired(): Boolean = prefs.getBoolean(SUBSCRIPTION_EXPIRED, false)
 
     suspend fun getSubscriptionStatus(): String? = prefs.getString(SUBSCRIPTION_STATUS, null)
+
+    suspend fun getSubscriptionType(): String? = prefs.getString(SUBSCRIPTION_TYPE, null)
+
+    suspend fun getSubscriptionDaysRemaining(): Int? =
+        if (prefs.contains(SUBSCRIPTION_DAYS_REMAINING)) prefs.getInt(SUBSCRIPTION_DAYS_REMAINING, -1) else null
 
 }
 

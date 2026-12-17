@@ -4,14 +4,22 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
+import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -56,10 +64,16 @@ open class BaseActivity : AppCompatActivity() {
     companion object {
         @Volatile private var reverifyDialogShowing = false
         @Volatile private var subscriptionDialogShowing = false
+        @Volatile private var dismissedBannerKey: String? = null
     }
 
     private var offlineSnackbar: Snackbar? = null
-    private var subscriptionBannerSnackbar: Snackbar? = null
+    private var subscriptionBannerView: LinearLayout? = null
+    private var subscriptionBannerText: TextView? = null
+    private var subscriptionBannerAction: TextView? = null
+    private var subscriptionBannerClose: TextView? = null
+    private var insetTargetView: View? = null
+    private var cachedStatusBarTop: Int = 0
     private var networkObserverStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -193,6 +207,33 @@ open class BaseActivity : AppCompatActivity() {
         super.onResume()
         if (!isAuthScreen) {
             refreshSubscriptionBanner()
+            syncSubscriptionStateFromServer()
+        }
+    }
+
+    private fun syncSubscriptionStateFromServer() {
+        lifecycleScope.launch {
+            try {
+                val tm = com.hospital.management.data.local.TokenManager(this@BaseActivity)
+                if (!withContext(Dispatchers.IO) { tm.hasValidToken() }) return@launch
+                val api = RetrofitClient.getApiService(this@BaseActivity)
+                val res = withContext(Dispatchers.IO) { api.getCurrentHospital() }
+                val hospital = res.body()?.data ?: return@launch
+                if (res.isSuccessful) {
+                    withContext(Dispatchers.IO) {
+                        tm.saveSubscriptionState(
+                            hospital.isReadOnlySubscription,
+                            hospital.subscriptionStatus,
+                            hospital.subscriptionExpiresAt,
+                            hospital.subscriptionType,
+                            hospital.daysRemaining
+                        )
+                    }
+                    refreshSubscriptionBanner()
+                }
+            } catch (_: Exception) {
+                // Keep cached subscription state when offline/unreachable
+            }
         }
     }
 
@@ -201,48 +242,109 @@ open class BaseActivity : AppCompatActivity() {
             val tm = com.hospital.management.data.local.TokenManager(this@BaseActivity)
             val isExpired = withContext(Dispatchers.IO) { tm.isSubscriptionExpired() }
             val status = withContext(Dispatchers.IO) { tm.getSubscriptionStatus() }
-            val anchor = findViewById<View>(android.R.id.content) ?: return@launch
-            if (offlineSnackbar?.isShown == true) return@launch
+            val subType = withContext(Dispatchers.IO) { tm.getSubscriptionType() }
+            val daysRemaining = withContext(Dispatchers.IO) { tm.getSubscriptionDaysRemaining() }
+            val bannerKey = "$status:${subType ?: ""}:${daysRemaining ?: ""}"
+            val banner = subscriptionBannerView ?: return@launch
+            val isDarkMode = (resources.configuration.uiMode and
+                    Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
             when {
                 isExpired || status == "expired" -> {
-                    val text = "Subscription expired — Read-only mode (uploads & downloads paused)"
-                    if (subscriptionBannerSnackbar == null || subscriptionBannerSnackbar?.isShown == false) {
-                        subscriptionBannerSnackbar = Snackbar.make(anchor, text, Snackbar.LENGTH_INDEFINITE).apply {
-                            setAction("Details") { showSubscriptionExpiredDialog() }
-                            show()
-                        }
-                    }
+                    val bgColor = if (isDarkMode) Color.parseColor("#991B1B") else Color.parseColor("#DC2626")
+                    banner.setBackgroundColor(bgColor)
+                    subscriptionBannerText?.text = "Subscription expired — Read-only mode (uploads & downloads paused)"
+                    subscriptionBannerText?.setTextColor(Color.WHITE)
+                    subscriptionBannerAction?.visibility = View.VISIBLE
+                    subscriptionBannerAction?.setOnClickListener { showSubscriptionExpiredDialog() }
+                    subscriptionBannerClose?.visibility = View.GONE
+                    banner.setOnClickListener { showSubscriptionExpiredDialog() }
+                    setSubscriptionBannerVisible(true, isDarkMode)
                 }
-                status == "grace_period" -> {
-                    val text = "Subscription in grace period — please contact your administrator to renew"
-                    if (subscriptionBannerSnackbar == null || subscriptionBannerSnackbar?.isShown == false) {
-                        subscriptionBannerSnackbar = Snackbar.make(anchor, text, Snackbar.LENGTH_LONG).apply {
-                            setAction("Details") { showSubscriptionExpiredDialog("Your hospital subscription is in a grace period. Please contact your administrator to renew before uploads and downloads are paused.") }
-                            show()
-                        }
+                status == "grace_period" && dismissedBannerKey != bannerKey -> {
+                    val bgColor = if (isDarkMode) Color.parseColor("#854D0E") else Color.parseColor("#CA8A04")
+                    banner.setBackgroundColor(bgColor)
+                    subscriptionBannerText?.text = "Subscription in grace period — please renew before access is restricted"
+                    subscriptionBannerText?.setTextColor(Color.WHITE)
+                    subscriptionBannerAction?.visibility = View.VISIBLE
+                    val graceTitle = "Subscription in Grace Period"
+                    val graceMsg = "Your hospital subscription has expired and is currently in a grace period. All features remain temporarily available.\n\nPlease contact your account representative or email urvagandhi24@gmail.com to renew before read-only mode takes effect."
+                    subscriptionBannerAction?.setOnClickListener { showSubscriptionExpiredDialog(graceMsg, graceTitle) }
+                    subscriptionBannerClose?.visibility = View.VISIBLE
+                    subscriptionBannerClose?.setOnClickListener {
+                        dismissedBannerKey = bannerKey
+                        setSubscriptionBannerVisible(false, isDarkMode)
                     }
+                    banner.setOnClickListener { showSubscriptionExpiredDialog(graceMsg, graceTitle) }
+                    setSubscriptionBannerVisible(true, isDarkMode)
+                }
+                (status == "trialing" || (daysRemaining != null && daysRemaining in 0..7)) && dismissedBannerKey != bannerKey -> {
+                    val bgColor = if (isDarkMode) Color.parseColor("#854D0E") else Color.parseColor("#CA8A04")
+                    banner.setBackgroundColor(bgColor)
+                    val planLabel = if (subType == "trial") "trial" else "subscription"
+                    val daysText = when {
+                        daysRemaining == null -> "Your $planLabel is active"
+                        daysRemaining <= 0 -> "Your $planLabel expires today"
+                        daysRemaining == 1 -> "Your $planLabel expires in 1 day"
+                        else -> "Your $planLabel expires in $daysRemaining days"
+                    }
+                    subscriptionBannerText?.text = "$daysText — renew to avoid interruption"
+                    subscriptionBannerText?.setTextColor(Color.WHITE)
+                    subscriptionBannerAction?.visibility = View.VISIBLE
+                    val trialTitle = if (subType == "trial") "Trial Period" else "Subscription Expiring Soon"
+                    val trialMsg = "$daysText. All clinical features remain active during this period.\n\nTo ensure uninterrupted access, please contact your account representative or email urvagandhi24@gmail.com to renew."
+                    subscriptionBannerAction?.setOnClickListener { showSubscriptionExpiredDialog(trialMsg, trialTitle) }
+                    subscriptionBannerClose?.visibility = View.VISIBLE
+                    subscriptionBannerClose?.setOnClickListener {
+                        dismissedBannerKey = bannerKey
+                        setSubscriptionBannerVisible(false, isDarkMode)
+                    }
+                    banner.setOnClickListener { showSubscriptionExpiredDialog(trialMsg, trialTitle) }
+                    setSubscriptionBannerVisible(true, isDarkMode)
                 }
                 else -> {
-                    subscriptionBannerSnackbar?.dismiss()
-                    subscriptionBannerSnackbar = null
+                    setSubscriptionBannerVisible(false, isDarkMode)
                 }
             }
         }
     }
 
-    protected fun showSubscriptionExpiredDialog(customMessage: String? = null) {
+    private fun setSubscriptionBannerVisible(visible: Boolean, isDarkMode: Boolean) {
+        val banner = subscriptionBannerView ?: return
+        banner.visibility = if (visible) View.VISIBLE else View.GONE
+        if (visible) {
+            banner.updatePadding(top = cachedStatusBarTop + dp(10))
+            insetTargetView?.updatePadding(top = 0)
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+        } else {
+            insetTargetView?.updatePadding(top = cachedStatusBarTop)
+            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !isDarkMode
+        }
+    }
+
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+
+    protected fun showSubscriptionExpiredDialog(
+        customMessage: String? = null,
+        customTitle: String? = null
+    ) {
         if (subscriptionDialogShowing) return
         if (isFinishing || isDestroyed) return
         subscriptionDialogShowing = true
 
+        val title = customTitle?.takeIf { it.isNotBlank() } ?: "Subscription Expired"
         val message = customMessage?.takeIf { it.isNotBlank() }
-            ?: "Your hospital subscription has expired. You can still view existing patient records, while adding patients, uploading files, and downloading exports are disabled until renewal. Please contact your administrator."
+            ?: "Your hospital subscription has expired. Existing patient records remain viewable in read-only mode, while adding patients, uploading files, and downloading exports are disabled until renewal.\n\nTo renew your access, please contact your account representative or email urvagandhi24@gmail.com."
 
         MaterialAlertDialogBuilder(this)
-            .setTitle("Subscription Expired")
+            .setTitle(title)
             .setMessage(message)
-            .setPositiveButton("OK") { d, _ -> d.dismiss() }
+            .setPositiveButton("Got it") { d, _ -> d.dismiss() }
             .setOnDismissListener { subscriptionDialogShowing = false }
             .show()
     }
@@ -363,17 +465,110 @@ open class BaseActivity : AppCompatActivity() {
 
     override fun setContentView(layoutResID: Int) {
         super.setContentView(layoutResID)
+        attachSubscriptionBannerHost()
         applyAutoInsets()
     }
 
     override fun setContentView(view: View?) {
         super.setContentView(view)
+        attachSubscriptionBannerHost()
         applyAutoInsets()
     }
 
     override fun setContentView(view: View?, params: ViewGroup.LayoutParams?) {
         super.setContentView(view, params)
+        attachSubscriptionBannerHost()
         applyAutoInsets()
+    }
+
+    private fun attachSubscriptionBannerHost() {
+        if (isAuthScreen || subscriptionBannerView != null) return
+        val contentParent = findViewById<ViewGroup>(android.R.id.content) ?: return
+        if (contentParent.childCount == 0) return
+
+        val activityRoot = contentParent.getChildAt(0)
+        contentParent.removeViewAt(0)
+
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(16), dp(10), dp(12), dp(10))
+            elevation = dp(4).toFloat()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val textView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply {
+                marginEnd = dp(8)
+            }
+        }
+
+        val actionBg = GradientDrawable().apply {
+            setColor(Color.argb(48, 255, 255, 255))
+            cornerRadius = dp(6).toFloat()
+        }
+        val actionBtn = TextView(this).apply {
+            text = "Details"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.DEFAULT_BOLD
+            background = actionBg
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            isClickable = true
+            isFocusable = true
+        }
+
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(4), dp(6), dp(4))
+            visibility = View.GONE
+            contentDescription = "Dismiss banner"
+            isClickable = true
+            isFocusable = true
+        }
+
+        banner.addView(textView)
+        banner.addView(actionBtn)
+        banner.addView(closeBtn)
+
+        wrapper.addView(banner)
+        wrapper.addView(
+            activityRoot,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+        contentParent.addView(wrapper)
+
+        subscriptionBannerView = banner
+        subscriptionBannerText = textView
+        subscriptionBannerAction = actionBtn
+        subscriptionBannerClose = closeBtn
     }
 
     private fun applyAutoInsets() {
@@ -383,9 +578,15 @@ open class BaseActivity : AppCompatActivity() {
         if (topSection != null) {
             applyStatusBarInsets(topSection)
         } else {
-            val rootView = findViewById<View>(android.R.id.content)
-            if (rootView != null) {
-                applyStatusBarInsets(rootView)
+            val contentParent = findViewById<ViewGroup>(android.R.id.content)
+            val wrapper = contentParent?.getChildAt(0) as? ViewGroup
+            val target = if (wrapper != null && subscriptionBannerView != null && wrapper.childCount > 1) {
+                wrapper.getChildAt(1)
+            } else {
+                contentParent
+            }
+            if (target != null) {
+                applyStatusBarInsets(target)
             }
         }
     }
@@ -394,9 +595,15 @@ open class BaseActivity : AppCompatActivity() {
      * Apply top padding for status bar insets to the given view.
      */
     protected fun applyStatusBarInsets(view: View) {
+        insetTargetView = view
         ViewCompat.setOnApplyWindowInsetsListener(view) { v, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.statusBars())
-            v.updatePadding(top = insets.top)
+            cachedStatusBarTop = insets.top
+            val isBannerVisible = subscriptionBannerView?.visibility == View.VISIBLE
+            v.updatePadding(top = if (isBannerVisible) 0 else insets.top)
+            if (isBannerVisible) {
+                subscriptionBannerView?.updatePadding(top = insets.top + dp(10))
+            }
             windowInsets
         }
     }

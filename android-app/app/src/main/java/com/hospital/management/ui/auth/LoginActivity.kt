@@ -55,9 +55,10 @@ class LoginActivity : BaseActivity() {
             binding.etHospitalId.setText(it)
         }
 
-        binding.tvGoToRegister.setOnClickListener {
-            startActivity(Intent(this, RegisterActivity::class.java))
-        }
+        // Disabled: no self-registration from mobile app
+        // binding.tvGoToRegister.setOnClickListener {
+        //     startActivity(Intent(this, RegisterActivity::class.java))
+        // }
 
         binding.tvForgotPassword.setOnClickListener {
             startActivity(Intent(this, ForgotPasswordActivity::class.java))

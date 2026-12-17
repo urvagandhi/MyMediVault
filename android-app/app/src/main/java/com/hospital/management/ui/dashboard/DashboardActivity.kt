@@ -380,9 +380,12 @@ class DashboardActivity : BaseActivity() {
                     tokenManager.saveSubscriptionState(
                         hospital.isReadOnlySubscription,
                         hospital.subscriptionStatus,
-                        hospital.subscriptionExpiresAt
+                        hospital.subscriptionExpiresAt,
+                        hospital.subscriptionType,
+                        hospital.daysRemaining
                     )
                     updateSubscriptionActionStates()
+                    refreshSubscriptionBanner()
 
                     }
                 } else {
