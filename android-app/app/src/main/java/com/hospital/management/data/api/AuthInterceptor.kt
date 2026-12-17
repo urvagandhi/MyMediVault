@@ -34,7 +34,9 @@ class AuthInterceptor(private val context: Context) : Interceptor {
     companion object {
         const val ACTION_SESSION_REVOKED = "com.hospital.management.SESSION_REVOKED"
         const val ACTION_AUTH_CODE_REQUIRED = "com.hospital.management.AUTH_CODE_REQUIRED"
+        const val ACTION_SUBSCRIPTION_EXPIRED = "com.hospital.management.SUBSCRIPTION_EXPIRED"
         const val EXTRA_SESSION_REASON = "session_reason"
+        const val EXTRA_SUBSCRIPTION_MESSAGE = "subscription_message"
         private const val TAG = "AuthInterceptor"
 
         // A single monitor shared across all AuthInterceptor instances so
@@ -80,6 +82,29 @@ class AuthInterceptor(private val context: Context) : Interceptor {
         val response = chain.proceed(authed)
 
         FileLogger.d(TAG, "→ ${original.method} ${original.url} — HTTP ${response.code}")
+
+        if (response.code == 403) {
+            val forbiddenBody = try {
+                response.peekBody(1024).string()
+            } catch (_: Exception) {
+                ""
+            }
+            val forbiddenJson = try {
+                JSONObject(forbiddenBody)
+            } catch (_: Exception) {
+                null
+            }
+            val forbiddenCode = forbiddenJson?.optString("errorCode", "") ?: ""
+            if (forbiddenCode == "SUBSCRIPTION_EXPIRED" || forbiddenBody.contains("SUBSCRIPTION_EXPIRED")) {
+                FileLogger.w(TAG, "403 reason: SUBSCRIPTION_EXPIRED — broadcasting dialog")
+                val intent = Intent(ACTION_SUBSCRIPTION_EXPIRED)
+                val msg = forbiddenJson?.optString("message", "")?.takeIf { it.isNotBlank() }
+                if (msg != null) intent.putExtra(EXTRA_SUBSCRIPTION_MESSAGE, msg)
+                intent.setPackage(context.packageName)
+                context.sendBroadcast(intent)
+            }
+            return response
+        }
 
         if (response.code != 401) return response
 

@@ -1,5 +1,5 @@
 # =====================================================================
-# HMS — ProGuard / R8 rules
+# MyMediVault — ProGuard / R8 rules
 # =====================================================================
 # Rule of thumb: keep our own application packages fully, then add
 # targeted rules for each third-party library that uses reflection.
@@ -17,35 +17,12 @@
 
 # ---------------------------------------------------------------------------
 # 2.  OUR OWN APPLICATION CODE
-#     Keep every class in every sub-package so that R8 cannot rename anything
-#     that is reached via reflection (Gson, Retrofit, Room, WorkManager, etc.)
+#     Keep only Gson models and Retrofit API interfaces; let R8 obfuscate
+#     UI, ViewModels, repositories, workers, and utilities.
 # ---------------------------------------------------------------------------
-
-# Network layer — Retrofit interface + interceptors
--keep class com.hospital.management.data.api.** { *; }
 
 # Gson-serialised model classes
 -keep class com.hospital.management.data.models.** { *; }
-
-# Room entities, DAOs, and the database class
--keep class com.hospital.management.data.local.** { *; }
-
-# Utility helpers (NetworkMonitor, FileLogger, SessionManager, SecurityUtils …)
--keep class com.hospital.management.utils.** { *; }
-
-# ViewModels, ViewModelFactory, repositories
--keep class com.hospital.management.presentation.** { *; }
--keep class com.hospital.management.data.repository.** { *; }
-
-# WorkManager workers
--keep class com.hospital.management.worker.** { *; }
-
-# Firebase messaging service
--keep class com.hospital.management.services.** { *; }
-
-# Application class, activities (already kept by manifest, but explicit is safer)
--keep class com.hospital.management.HospitalApplication { *; }
--keep class com.hospital.management.ui.** { *; }
 
 # ---------------------------------------------------------------------------
 # 3.  GSON
@@ -199,9 +176,7 @@
 # 17.  GAPS identified during release-build login debugging (2026-04-21)
 # ---------------------------------------------------------------------------
 
-# GAP 1: domain.usecase package wasn't kept — LoginUseCase, VerifyAuthCodeLoginUseCase, etc.
--keep class com.hospital.management.domain.** { *; }
--keepclassmembers class com.hospital.management.domain.** { *; }
+# Let R8 obfuscate domain classes (data.models.** is kept for Gson)
 
 # GAP 2: Kotlin metadata + coroutine continuations (required for Gson reflection +
 #        suspend-function generic resolution). Missing metadata makes Kotlin data

@@ -1,21 +1,52 @@
 /**
  * Hospital Registration — admin-only, two-step flow.
  *
- * Step 1: capture hospital identity + contact details, optional logo.
- * Step 2: success screen confirming registration + onboarding guide.
+ * Step 1: two-column card workspace (Hospital Information + Access Plan on left;
+ *         Hospital Logo drag-and-drop + Credentials & Readiness on right) with
+ *         top-bar actions.
+ * Step 2: confirmation screen with email delivery status and onboarding steps.
  *
  * This route lives OUTSIDE MainLayout (see AppRoutes — only /register mounts
  * AdminRoute without MainLayout), so the page renders its own <Navbar />.
  */
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Building2,
+  Camera,
+  Check,
+  Copy,
+  Image as ImageIcon,
+  Mail,
+  Plus,
+  ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { ErrorMessage } from "../components/ErrorMessage";
 import { Navbar } from "../components/Navbar";
 import Spinner from "../components/Spinner";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import api from "../services/api";
+import { getInitials } from "../utils/avatar";
 import { getEmailError } from "../utils/validator";
+
+const computeDefaultExpiryDateInput = (
+  subscriptionType: "subscription" | "trial",
+  trialDays = 15,
+): string => {
+  const target = new Date();
+  if (subscriptionType === "trial") {
+    target.setDate(target.getDate() + trialDays);
+  } else {
+    target.setFullYear(target.getFullYear() + 1);
+  }
+  return target.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+};
 
 export const HospitalRegistration: React.FC = () => {
   useDocumentTitle("Register Hospital — MyMediVault");
@@ -29,6 +60,9 @@ export const HospitalRegistration: React.FC = () => {
     phoneNumber: "",
     address: "",
     mobileSessionLimit: "2",
+    subscriptionType: "subscription" as "subscription" | "trial",
+    trialDays: "15",
+    subscriptionExpiresAt: computeDefaultExpiryDateInput("subscription", 15),
   });
 
   const [errors, setErrors] = useState({
@@ -42,9 +76,11 @@ export const HospitalRegistration: React.FC = () => {
 
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [isDraggingLogo, setIsDraggingLogo] = useState(false);
 
   const [invitationSent, setInvitationSent] = useState<boolean>(false);
   const [registeredEmail, setRegisteredEmail] = useState<string>("");
+  const [copiedEmail, setCopiedEmail] = useState<boolean>(false);
 
   const [submitted, setSubmitted] = useState(false);
   const [displayError, setDisplayError] = useState<string | null>(null);
@@ -101,18 +137,34 @@ export const HospitalRegistration: React.FC = () => {
               : "";
           break;
         }
+        case "mobileSessionLimit": {
+          const trimmed = value.trim();
+          const num = Number(trimmed);
+          error =
+            trimmed === ""
+              ? ""
+              : !/^\d+$/.test(trimmed) || num < 1 || num > 50
+                ? "Mobile device limit must be between 1 and 50"
+                : "";
+          break;
+        }
       }
       setErrors((p) => ({ ...p, [field]: error }));
     }
   };
 
-  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    // Allow the same file to be re-picked after removing
-    e.target.value = "";
+  const processLogoFile = (file: File | undefined) => {
     if (!file) return;
-    const allowedTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
-    if (!allowedTypes.has(file.type) || !/\.(jpe?g|png|gif|webp)$/i.test(file.name)) {
+    const allowedTypes = new Set([
+      "image/jpeg",
+      "image/png",
+      "image/gif",
+      "image/webp",
+    ]);
+    if (
+      !allowedTypes.has(file.type) ||
+      !/\.(jpe?g|png|gif|webp)$/i.test(file.name)
+    ) {
       setErrors((p) => ({
         ...p,
         logo: "Only JPEG, PNG, GIF, or WebP images are allowed",
@@ -120,7 +172,7 @@ export const HospitalRegistration: React.FC = () => {
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      setErrors((p) => ({ ...p, logo: "Logo size must be less than 2MB" }));
+      setErrors((p) => ({ ...p, logo: "Logo size must be less than 2 MB" }));
       return;
     }
     setLogoFile(file);
@@ -128,6 +180,19 @@ export const HospitalRegistration: React.FC = () => {
     const reader = new FileReader();
     reader.onloadend = () => setLogoPreview(reader.result as string);
     reader.readAsDataURL(file);
+  };
+
+  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    // Allow the same file to be re-picked after removing
+    e.target.value = "";
+    processLogoFile(file);
+  };
+
+  const handleLogoDrop = (e: React.DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setIsDraggingLogo(false);
+    processLogoFile(e.dataTransfer.files?.[0]);
   };
 
   const handleInitialSubmit = async (e: React.FormEvent) => {
@@ -145,6 +210,13 @@ export const HospitalRegistration: React.FC = () => {
       body.append("address", formData.address);
       if (formData.mobileSessionLimit.trim()) {
         body.append("mobileSessionLimit", formData.mobileSessionLimit.trim());
+      }
+      body.append("subscriptionType", formData.subscriptionType);
+      if (formData.subscriptionType === "trial") {
+        body.append("trialDays", formData.trialDays);
+      }
+      if (formData.subscriptionExpiresAt) {
+        body.append("subscriptionExpiresAt", formData.subscriptionExpiresAt);
       }
       body.append("tcAccepted", "true");
       body.append("tcVersion", "1.0");
@@ -167,62 +239,423 @@ export const HospitalRegistration: React.FC = () => {
     }
   };
 
+  const handleResetForAnother = () => {
+    setStep(1);
+    setCopiedEmail(false);
+    setFormData({
+      hospitalName: "",
+      email: "",
+      phoneNumber: "",
+      address: "",
+      mobileSessionLimit: "2",
+      subscriptionType: "subscription",
+      trialDays: "15",
+      subscriptionExpiresAt: computeDefaultExpiryDateInput("subscription", 15),
+    });
+    setErrors({
+      hospitalName: "",
+      email: "",
+      phoneNumber: "",
+      address: "",
+      mobileSessionLimit: "",
+      logo: "",
+    });
+    setLogoFile(null);
+    setLogoPreview(null);
+    setSubmitted(false);
+    setDisplayError(null);
+    setTermsAccepted(false);
+  };
+
+  // ── Live readiness checks ────────────────────────────────────────────────
+
+  const readiness = useMemo(() => {
+    const hasName = formData.hospitalName.trim().length > 0;
+    const hasContact =
+      !getEmailError(formData.email) &&
+      formData.phoneNumber.replace(/[^\d]/g, "").length === 10;
+    return [
+      { label: "Hospital name", done: hasName },
+      { label: "Valid email & 10-digit phone", done: hasContact },
+      { label: "Terms & privacy confirmed", done: termsAccepted },
+    ];
+  }, [formData.hospitalName, formData.email, formData.phoneNumber, termsAccepted]);
+
   // ── Shared input styling ─────────────────────────────────────────────────
 
   const inputBase =
-    "w-full px-4 py-2.5 bg-surface-white border rounded-xl text-sm text-neutral-900 placeholder:text-neutral-400 transition-all focus:outline-none focus:ring-4";
+    "w-full h-10 px-3.5 bg-surface-white border rounded-xl text-sm text-neutral-900 placeholder:text-neutral-400 transition-[background-color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus:outline-none focus:ring-2";
   const inputClass = (hasError: boolean) =>
-    `${inputBase} ${hasError
-      ? "border-danger focus:border-danger focus:ring-danger/10"
-      : "border-neutral-200 focus:border-primary-400 focus:ring-primary-100"
+    `${inputBase} ${
+      hasError
+        ? "border-danger focus:border-danger focus:ring-danger/15"
+        : "border-neutral-200 focus:border-primary-500 focus:ring-primary-100"
     }`;
 
   // ── Step 1 ───────────────────────────────────────────────────────────────
 
   const renderStep1 = () => (
-    <form onSubmit={handleInitialSubmit} className="space-y-6">
-      {/* Logo + Hospital Identity grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        {/* Logo (left, span-2) */}
-        <div className="lg:col-span-2">
-          <h3 className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider mb-3">
-            Logo{" "}
-            <span className="text-neutral-400 normal-case font-medium text-xs">
-              (optional)
+    <form
+      id="hospital-registration-form"
+      onSubmit={handleInitialSubmit}
+      noValidate
+      className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-fade-in motion-reduce:animate-none"
+    >
+      {/* Left Column (span-8): Hospital Information + Access Plan */}
+      <div className="lg:col-span-8 space-y-5">
+        {/* Card 1: Hospital Information */}
+        <section
+          aria-labelledby="section-hospital-info"
+          className="bg-white rounded-2xl border border-neutral-200 shadow-card p-6"
+        >
+          <div className="flex items-center gap-2 mb-5">
+            <Building2
+              size={16}
+              strokeWidth={1.75}
+              className="text-primary-600 shrink-0"
+              aria-hidden="true"
+            />
+            <h2
+              id="section-hospital-info"
+              className="text-sm font-semibold text-neutral-900"
+            >
+              Hospital Information
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="hospitalName"
+                className="block text-xs font-medium text-neutral-700 mb-1.5"
+              >
+                Hospital Name <span className="text-danger">*</span>
+              </label>
+              <input
+                id="hospitalName"
+                type="text"
+                placeholder="e.g. City General Hospital"
+                value={formData.hospitalName}
+                onChange={(e) => handleChange("hospitalName", e.target.value)}
+                aria-invalid={!!errors.hospitalName}
+                aria-describedby={errors.hospitalName ? "hospitalName-error" : undefined}
+                className={inputClass(!!errors.hospitalName)}
+                autoFocus
+              />
+              {errors.hospitalName && (
+                <p id="hospitalName-error" className="text-xs text-danger mt-1.5">
+                  {errors.hospitalName}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="email"
+                className="block text-xs font-medium text-neutral-700 mb-1.5"
+              >
+                Email Address <span className="text-danger">*</span>
+              </label>
+              <input
+                id="email"
+                type="email"
+                placeholder="admin@hospital.org"
+                value={formData.email}
+                onChange={(e) => handleChange("email", e.target.value)}
+                aria-invalid={!!errors.email}
+                aria-describedby={errors.email ? "email-error" : undefined}
+                className={inputClass(!!errors.email)}
+                autoComplete="email"
+              />
+              {errors.email && (
+                <p id="email-error" className="text-xs text-danger mt-1.5">
+                  {errors.email}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="phone"
+                className="block text-xs font-medium text-neutral-700 mb-1.5"
+              >
+                Phone Number <span className="text-danger">*</span>
+              </label>
+              <div className="flex">
+                <span className="inline-flex items-center px-3 h-10 rounded-l-xl border border-r-0 border-neutral-200 bg-neutral-100/70 text-neutral-500 text-xs font-mono tabular-nums select-none">
+                  +91
+                </span>
+                <input
+                  id="phone"
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="9876543210"
+                  value={formData.phoneNumber}
+                  onChange={(e) =>
+                    handleChange(
+                      "phoneNumber",
+                      e.target.value.replace(/[^\d]/g, "").slice(0, 10),
+                    )
+                  }
+                  aria-invalid={!!errors.phoneNumber}
+                  aria-describedby={errors.phoneNumber ? "phone-error" : undefined}
+                  className={`${inputClass(!!errors.phoneNumber)} rounded-l-none font-mono tabular-nums`}
+                  maxLength={10}
+                  autoComplete="tel"
+                />
+              </div>
+              {errors.phoneNumber && (
+                <p id="phone-error" className="text-xs text-danger mt-1.5">
+                  {errors.phoneNumber}
+                </p>
+              )}
+            </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="address"
+                className="block text-xs font-medium text-neutral-700 mb-1.5"
+              >
+                Address{" "}
+                <span className="text-neutral-500 font-normal">(optional)</span>
+              </label>
+              <input
+                id="address"
+                type="text"
+                placeholder="Street, city, state, PIN"
+                value={formData.address}
+                onChange={(e) => handleChange("address", e.target.value)}
+                className={inputClass(false)}
+                autoComplete="street-address"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Card 2: Access Plan & Device Quota */}
+        <section
+          aria-labelledby="section-plan"
+          className="bg-white rounded-2xl border border-neutral-200 shadow-card p-6"
+        >
+          <div className="flex items-center gap-2 mb-5">
+            <SlidersHorizontal
+              size={16}
+              strokeWidth={1.75}
+              className="text-primary-600 shrink-0"
+              aria-hidden="true"
+            />
+            <h2
+              id="section-plan"
+              className="text-sm font-semibold text-neutral-900"
+            >
+              Access Plan &amp; Device Quota
+            </h2>
+          </div>
+
+          <div className="space-y-4">
+            {/* Segmented Access Plan + conditional Trial Duration */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <span className="block text-xs font-medium text-neutral-700 mb-1.5">
+                  Access Plan
+                </span>
+                <div
+                  role="group"
+                  aria-label="Access plan"
+                  className="grid grid-cols-2 gap-1 p-1 bg-primary-50/70 rounded-xl border border-primary-100"
+                >
+                  {(
+                    [
+                      { value: "subscription", label: "1-Year Plan" },
+                      { value: "trial", label: "Trial Access" },
+                    ] as const
+                  ).map((opt) => {
+                    const active = formData.subscriptionType === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          const days = Number(formData.trialDays) || 15;
+                          setFormData((p) => ({
+                            ...p,
+                            subscriptionType: opt.value,
+                            subscriptionExpiresAt: computeDefaultExpiryDateInput(
+                              opt.value,
+                              days,
+                            ),
+                          }));
+                        }}
+                        className={`h-8 rounded-lg text-xs font-medium transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none active:scale-[0.98] ${
+                          active
+                            ? "bg-surface-white text-primary-700 shadow-card"
+                            : "text-neutral-500 hover:text-primary-700"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {formData.subscriptionType === "trial" && (
+                <div>
+                  <span className="block text-xs font-medium text-neutral-700 mb-1.5">
+                    Trial Duration
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Trial duration"
+                    className="grid grid-cols-2 gap-1 p-1 bg-primary-50/70 rounded-xl border border-primary-100"
+                  >
+                    {(["15", "30"] as const).map((days) => {
+                      const active = formData.trialDays === days;
+                      return (
+                        <button
+                          key={days}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setFormData((p) => ({
+                              ...p,
+                              trialDays: days,
+                              subscriptionExpiresAt: computeDefaultExpiryDateInput(
+                                "trial",
+                                Number(days),
+                              ),
+                            }));
+                          }}
+                          className={`h-8 rounded-lg text-xs font-medium font-mono tabular-nums transition-[background-color,color,box-shadow,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none active:scale-[0.98] ${
+                            active
+                              ? "bg-surface-white text-primary-700 shadow-card"
+                              : "text-neutral-500 hover:text-primary-700"
+                          }`}
+                        >
+                          {days} days
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Device limit + Expiry date */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="mobileSessionLimit"
+                  className="block text-xs font-medium text-neutral-700 mb-1.5"
+                >
+                  Mobile Device Limit{" "}
+                  <span className="text-neutral-500 font-normal">
+                    (1–50, default 2)
+                  </span>
+                </label>
+                <input
+                  id="mobileSessionLimit"
+                  type="number"
+                  min={1}
+                  max={50}
+                  step={1}
+                  placeholder="2"
+                  value={formData.mobileSessionLimit}
+                  onChange={(e) =>
+                    handleChange("mobileSessionLimit", e.target.value)
+                  }
+                  aria-invalid={!!errors.mobileSessionLimit}
+                  aria-describedby={
+                    errors.mobileSessionLimit
+                      ? "mobileSessionLimit-error"
+                      : "plan-hint"
+                  }
+                  className={`${inputClass(!!errors.mobileSessionLimit)} font-mono tabular-nums`}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="subscriptionExpiresAt"
+                  className="block text-xs font-medium text-neutral-700 mb-1.5"
+                >
+                  Expiry / Due Date
+                </label>
+                <input
+                  id="subscriptionExpiresAt"
+                  type="date"
+                  value={formData.subscriptionExpiresAt}
+                  onChange={(e) =>
+                    handleChange("subscriptionExpiresAt", e.target.value)
+                  }
+                  className={`${inputClass(false)} font-mono tabular-nums`}
+                />
+              </div>
+            </div>
+          </div>
+
+          {errors.mobileSessionLimit ? (
+            <p id="mobileSessionLimit-error" className="text-xs text-danger mt-3">
+              {errors.mobileSessionLimit}
+            </p>
+          ) : (
+            <p id="plan-hint" className="text-xs text-neutral-500 mt-3 leading-relaxed">
+              Max concurrent Android logins (exceeding logs out the oldest
+              device). Expiry auto-sets from today; hospital enters read-only
+              mode if not extended.
+            </p>
+          )}
+        </section>
+      </div>
+
+      {/* Right Column (span-4): Hospital Logo + Credentials & Confirmation */}
+      <div className="lg:col-span-4 space-y-5">
+        {/* Card 3: Hospital Logo (drag-and-drop + click) */}
+        <section
+          aria-labelledby="section-logo"
+          className="bg-white rounded-2xl border border-neutral-200 shadow-card p-6"
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <ImageIcon
+              size={16}
+              strokeWidth={1.75}
+              className="text-primary-600 shrink-0"
+              aria-hidden="true"
+            />
+            <h2
+              id="section-logo"
+              className="text-sm font-semibold text-neutral-900"
+            >
+              Hospital Logo
+            </h2>
+            <span className="text-xs text-neutral-500 font-normal ml-auto">
+              Optional
             </span>
-          </h3>
+          </div>
+
           {logoPreview ? (
-            <div className="flex flex-col items-center p-5 bg-surface-bg rounded-2xl border border-neutral-200">
-              <div className="w-28 h-28 rounded-2xl overflow-hidden ring-4 ring-white shadow-card mb-3 bg-primary-50">
+            <div className="flex flex-col items-center justify-center p-5 bg-neutral-50/70 border border-neutral-200 rounded-xl text-center">
+              <div className="w-20 h-20 rounded-xl overflow-hidden border border-neutral-200 bg-white mb-3">
                 <img
                   src={logoPreview}
-                  alt="Logo preview"
+                  alt="Selected hospital logo"
                   className="w-full h-full object-cover"
                 />
               </div>
-              <p className="text-xs text-neutral-500 mb-3 truncate max-w-full">
+              <p className="text-xs font-medium text-neutral-900 truncate max-w-full">
                 {logoFile?.name}
               </p>
+              <p className="text-xs text-neutral-500 font-mono tabular-nums mt-0.5 mb-3">
+                {logoFile ? `${(logoFile.size / 1024).toFixed(0)} KB` : ""}
+              </p>
               <div className="flex items-center gap-2">
-                <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-primary-700 bg-primary-50 border border-primary-100 rounded-lg hover:bg-primary-100 transition-colors">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-3.5 h-3.5"
-                    aria-hidden="true"
-                  >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  Change
+                <label className="cursor-pointer inline-flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-neutral-700 bg-white border border-neutral-200 rounded-lg hover:bg-neutral-50 active:scale-[0.98] transition-[background-color,transform] duration-150">
+                  <Upload size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Change</span>
                   <input
                     type="file"
-                    className="hidden"
+                    className="sr-only"
                     accept="image/jpeg,image/png,image/gif,image/webp"
                     onChange={handleLogoChange}
                   />
@@ -233,459 +666,365 @@ export const HospitalRegistration: React.FC = () => {
                     setLogoFile(null);
                     setLogoPreview(null);
                   }}
-                  className="text-xs text-neutral-500 hover:text-danger transition-colors px-2 py-1"
+                  className="inline-flex items-center gap-1 h-8 px-2.5 text-xs font-medium text-neutral-500 hover:text-danger rounded-lg hover:bg-white active:scale-[0.98] transition-[background-color,color,transform] duration-150"
                 >
-                  Remove
+                  <Trash2 size={13} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Remove</span>
                 </button>
               </div>
             </div>
           ) : (
-            <label className="group flex flex-col items-center justify-center p-8 border-2 border-dashed border-neutral-200 rounded-2xl cursor-pointer hover:border-primary-300 hover:bg-primary-50/40 transition-all h-full min-h-[180px]">
-              <div className="w-14 h-14 rounded-xl bg-neutral-100 group-hover:bg-primary-100 flex items-center justify-center mb-3 transition-colors">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-7 h-7 text-neutral-400 group-hover:text-primary-600 transition-colors"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="18" height="18" rx="2" />
-                  <circle cx="8.5" cy="8.5" r="1.5" />
-                  <polyline points="21 15 16 10 5 21" />
-                </svg>
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingLogo(true);
+              }}
+              onDragLeave={() => setIsDraggingLogo(false)}
+              onDrop={handleLogoDrop}
+              className={`group flex flex-col items-center justify-center p-6 border border-dashed rounded-xl cursor-pointer transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none text-center ${
+                isDraggingLogo
+                  ? "bg-primary-50 border-primary-500 scale-[0.99]"
+                  : "bg-surface-bg/50 border-neutral-200 hover:border-primary-400 hover:bg-primary-50/40"
+              }`}
+            >
+              <div className="w-11 h-11 rounded-full bg-primary-50 text-primary-600 flex items-center justify-center mb-3 transition-colors duration-150">
+                <Camera size={18} strokeWidth={1.5} aria-hidden="true" />
               </div>
-              <span className="text-sm font-semibold text-neutral-700 group-hover:text-primary-700 transition-colors">
-                Upload logo
+              <span className="text-xs font-semibold text-neutral-900">
+                {isDraggingLogo ? "Drop logo to upload" : "Upload or drop logo"}
               </span>
-              <span className="text-xs text-neutral-400 mt-1">
-                PNG, JPG, GIF, WebP up to 2 MB
+              <span className="text-xs text-neutral-500 mt-1 leading-relaxed">
+                PNG, JPG, GIF or WebP.
+                <br />
+                Max size of 2 MB.
               </span>
               <input
                 type="file"
-                className="hidden"
+                className="sr-only"
                 accept="image/jpeg,image/png,image/gif,image/webp"
                 onChange={handleLogoChange}
               />
             </label>
           )}
+
           {errors.logo && (
-            <p className="text-xs text-danger mt-1.5">{errors.logo}</p>
+            <p className="text-xs text-danger mt-2">{errors.logo}</p>
           )}
-        </div>
+        </section>
 
-        {/* Identity (right, span-3) */}
-        <div className="lg:col-span-3 space-y-4">
-          <h3 className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider mb-3">
-            Hospital Identity
-          </h3>
-          <div>
-            <label
-              htmlFor="hospitalName"
-              className="block text-sm font-medium text-neutral-700 mb-1.5"
-            >
-              Hospital Name <span className="text-danger">*</span>
-            </label>
-            <input
-              id="hospitalName"
-              type="text"
-              placeholder="e.g. Apollo Care Institute"
-              value={formData.hospitalName}
-              onChange={(e) => handleChange("hospitalName", e.target.value)}
-              className={inputClass(!!errors.hospitalName)}
-              autoFocus
-            />
-            {errors.hospitalName && (
-              <p className="text-xs text-danger mt-1">{errors.hospitalName}</p>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="mobileSessionLimit"
-              className="block text-sm font-medium text-neutral-700 mb-1.5"
-            >
-              Mobile Device Limit{" "}
-              <span className="text-neutral-400 font-normal text-xs">
-                (1–50, default 2)
-              </span>
-            </label>
-            <input
-              id="mobileSessionLimit"
-              type="number"
-              min={1}
-              max={50}
-              step={1}
-              placeholder="2"
-              value={formData.mobileSessionLimit}
-              onChange={(e) =>
-                handleChange("mobileSessionLimit", e.target.value)
-              }
-              className={inputClass(!!errors.mobileSessionLimit)}
-            />
-            {errors.mobileSessionLimit ? (
-              <p className="text-xs text-danger mt-1">
-                {errors.mobileSessionLimit}
-              </p>
-            ) : (
-              <p className="text-xs text-neutral-400 mt-1">
-                Max concurrent Android logins. Exceeding this logs out the
-                oldest device.
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="border-t border-neutral-100" />
-
-      {/* Contact Information */}
-      <div>
-        <h3 className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider mb-3">
-          Contact Information
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label
-              htmlFor="email"
-              className="block text-sm font-medium text-neutral-700 mb-1.5"
-            >
-              Email Address <span className="text-danger">*</span>
-            </label>
-            <input
-              id="email"
-              type="email"
-              placeholder="hospital@example.com"
-              value={formData.email}
-              onChange={(e) => handleChange("email", e.target.value)}
-              className={inputClass(!!errors.email)}
-              autoComplete="email"
-            />
-            {errors.email && (
-              <p className="text-xs text-danger mt-1">{errors.email}</p>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="phone"
-              className="block text-sm font-medium text-neutral-700 mb-1.5"
-            >
-              Phone Number <span className="text-danger">*</span>
-            </label>
-            <div className="flex">
-              <span className="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-neutral-200 bg-surface-bg text-neutral-500 text-sm font-medium select-none">
-                +91
-              </span>
-              <input
-                id="phone"
-                type="tel"
-                inputMode="numeric"
-                placeholder="9876543210"
-                value={formData.phoneNumber}
-                onChange={(e) =>
-                  handleChange(
-                    "phoneNumber",
-                    e.target.value.replace(/[^\d]/g, "").slice(0, 10),
-                  )
-                }
-                className={`${inputClass(!!errors.phoneNumber)} rounded-l-none`}
-                maxLength={10}
-                autoComplete="tel"
-              />
-            </div>
-            {errors.phoneNumber && (
-              <p className="text-xs text-danger mt-1">{errors.phoneNumber}</p>
-            )}
-          </div>
-
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="address"
-              className="block text-sm font-medium text-neutral-700 mb-1.5"
-            >
-              Address{" "}
-              <span className="text-neutral-400 font-normal text-xs">
-                (optional)
-              </span>
-            </label>
-            <input
-              id="address"
-              type="text"
-              placeholder="Full hospital address"
-              value={formData.address}
-              onChange={(e) => handleChange("address", e.target.value)}
-              className={inputClass(false)}
-              autoComplete="street-address"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Info note */}
-      <div className="flex items-start gap-2.5 bg-primary-50 border border-primary-100 rounded-xl px-4 py-3">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="w-4 h-4 text-primary-600 mt-0.5 shrink-0"
-          aria-hidden="true"
+        {/* Card 4: Credentials & Confirmation */}
+        <section
+          aria-labelledby="section-confirm"
+          className="bg-white rounded-2xl border border-neutral-200 shadow-card p-6 space-y-4"
         >
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="16" x2="12" y2="12" />
-          <line x1="12" y1="8" x2="12.01" y2="8" />
-        </svg>
-        <p className="text-xs text-primary-700 leading-relaxed">
-          A temporary password will be generated and emailed to the hospital.
-          They'll be prompted to change it on first login and will use the
-          6-digit Auth Code (also sent in the welcome email) on every sign-in.
+          <div className="flex items-center gap-2">
+            <ShieldCheck
+              size={16}
+              strokeWidth={1.75}
+              className="text-primary-600 shrink-0"
+              aria-hidden="true"
+            />
+            <h2
+              id="section-confirm"
+              className="text-sm font-semibold text-neutral-900"
+            >
+              Credentials &amp; Confirmation
+            </h2>
+          </div>
+
+          <p className="text-xs text-neutral-600 leading-relaxed">
+            A temporary password and 6-digit Auth Code will be generated and
+            emailed to the hospital. They will be prompted to set a new password
+            on first sign-in.
+          </p>
+
+          {/* Live readiness checklist */}
+          <ul className="space-y-2 pt-2 border-t border-neutral-100">
+            {readiness.map((item) => (
+              <li
+                key={item.label}
+                className="flex items-center gap-2 text-xs transition-colors duration-150"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`w-4 h-4 rounded-full flex items-center justify-center transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    item.done
+                      ? "bg-emerald-100 text-emerald-700 scale-100"
+                      : "bg-neutral-100 text-neutral-400 scale-95"
+                  }`}
+                >
+                  <Check size={10} strokeWidth={2.5} />
+                </span>
+                <span className={item.done ? "text-neutral-900 font-medium" : "text-neutral-500"}>
+                  {item.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="pt-3 border-t border-neutral-100">
+            <label className="flex items-start gap-2.5 text-xs cursor-pointer">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-2 focus:ring-primary-100"
+              />
+              <span className="text-neutral-700 leading-relaxed">
+                I confirm the hospital accepts our{" "}
+                <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary-600 font-medium hover:underline"
+                >
+                  Terms &amp; Conditions
+                </a>{" "}
+                and{" "}
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary-600 font-medium hover:underline"
+                >
+                  Privacy Policy
+                </a>
+                .
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <p className="text-xs text-neutral-500 px-1">
+          Only system administrators can register new hospitals.
         </p>
       </div>
-
-      {/* Terms */}
-      <label className="flex items-start gap-2 text-sm cursor-pointer">
-        <input
-          type="checkbox"
-          checked={termsAccepted}
-          onChange={(e) => setTermsAccepted(e.target.checked)}
-          className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
-        />
-        <span className="text-neutral-700">
-          I confirm the hospital accepts our{" "}
-          <a
-            href="/terms"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-primary-700 font-semibold hover:underline"
-          >
-            Terms &amp; Conditions
-          </a>{" "}
-          and{" "}
-          <a
-            href="/privacy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-primary-700 font-semibold hover:underline"
-          >
-            Privacy Policy
-          </a>
-          .
-        </span>
-      </label>
-
-      {/* Submit */}
-      <button
-        type="submit"
-        disabled={loading || !termsAccepted}
-        className="w-full py-3 px-4 bg-gradient-primary text-white text-sm font-semibold rounded-xl shadow-primary hover:shadow-card-hover hover:-translate-y-[1px] active:translate-y-[1px] active:shadow-none transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-primary flex items-center justify-center gap-2"
-      >
-        {loading ? (
-          <>
-            <Spinner variant="heartbeat" size="sm" />
-            <span>Registering…</span>
-          </>
-        ) : (
-          <>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-4 h-4"
-              aria-hidden="true"
-            >
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            Register Hospital
-          </>
-        )}
-      </button>
     </form>
   );
 
   // ── Step 2 (success) ─────────────────────────────────────────────────────
 
+  const handleCopyEmail = async () => {
+    if (!registeredEmail) return;
+    try {
+      await navigator.clipboard.writeText(registeredEmail);
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      // Clipboard API unavailable; ignore silently
+    }
+  };
+
+  const formattedExpiry = useMemo(() => {
+    if (!formData.subscriptionExpiresAt) return "Not set";
+    const parsed = new Date(`${formData.subscriptionExpiresAt}T00:00:00`);
+    if (Number.isNaN(parsed.getTime())) return formData.subscriptionExpiresAt;
+    return parsed.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  }, [formData.subscriptionExpiresAt]);
+
+  const planBadge =
+    formData.subscriptionType === "trial"
+      ? `${formData.trialDays}-day trial`
+      : "1-year plan";
+
   const renderSuccess = () => (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <div className="lg:col-span-2 flex flex-col items-center justify-center py-8 bg-success/5 rounded-2xl border border-success/20">
-          <div className="w-20 h-20 bg-success/15 rounded-full flex items-center justify-center mb-4">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-10 h-10 text-success"
+    <div className="space-y-5 animate-fade-in motion-reduce:animate-none">
+      {/* Status Banner: Registration + Email Delivery */}
+      <div className="bg-surface-white rounded-2xl border border-neutral-200 shadow-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <Check size={20} strokeWidth={2} aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-neutral-900">
+              {formData.hospitalName || "Hospital"} registered
+            </h2>
+            <p className="text-xs text-neutral-500 mt-0.5">
+              Account provisioned and ready for first-time sign-in.
+            </p>
+          </div>
+        </div>
+
+        {invitationSent ? (
+          <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-primary-50/70 border border-primary-100 text-xs">
+            <Mail
+              size={15}
+              strokeWidth={1.75}
+              className="text-primary-600 shrink-0"
               aria-hidden="true"
-            >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
+            />
+            <span className="text-neutral-700">
+              Credentials sent to{" "}
+              <span className="font-semibold text-neutral-900">
+                {registeredEmail}
+              </span>
+            </span>
           </div>
-          <h3 className="font-heading text-xl font-bold text-neutral-900">
-            All Done!
-          </h3>
-          <p className="text-sm text-neutral-500 mt-1 text-center px-4">
-            Hospital has been successfully registered
-          </p>
-        </div>
-
-        <div className="lg:col-span-3 space-y-4">
-          <h3 className="text-[11px] font-bold text-neutral-500 uppercase tracking-wider">
-            What's Next
-          </h3>
-
-          {invitationSent ? (
-            <div className="bg-primary-50 border border-primary-100 rounded-xl p-4">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-primary-100 text-primary-700 flex items-center justify-center shrink-0 mt-0.5">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-4 h-4"
-                    aria-hidden="true"
-                  >
-                    <rect x="2" y="4" width="20" height="16" rx="2" />
-                    <polyline points="22,6 12,13 2,6" />
-                  </svg>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h4 className="text-sm font-semibold text-primary-700">
-                    Invitation Email Sent
-                  </h4>
-                  <p className="text-xs text-primary-700/80 mt-0.5 leading-relaxed break-all">
-                    A temporary password has been sent to{" "}
-                    <span className="font-semibold">{registeredEmail}</span>.
-                    The hospital will be prompted to change it on first login.
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-warning/10 border border-warning/30 rounded-xl p-4">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-lg bg-warning/20 text-warning flex items-center justify-center shrink-0 mt-0.5">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-4 h-4"
-                    aria-hidden="true"
-                  >
-                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                    <line x1="12" y1="9" x2="12" y2="13" />
-                    <line x1="12" y1="17" x2="12.01" y2="17" />
-                  </svg>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h4 className="text-sm font-semibold text-warning">
-                    Email Delivery Failed
-                  </h4>
-                  <p className="text-xs text-warning/80 mt-0.5 leading-relaxed break-all">
-                    Hospital registered but the invitation email could not be
-                    sent. Please manually share the credentials with{" "}
-                    <span className="font-semibold">{registeredEmail}</span>.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="bg-surface-bg border border-neutral-200 rounded-xl p-4">
-            <h4 className="text-sm font-semibold text-neutral-700 mb-3">
-              Hospital onboarding steps
-            </h4>
-            <div className="space-y-2.5">
-              {[
-                "Sign in with the temporary password",
-                "Change password on first login",
-                "Enter the 6-digit Auth Code (sent in the welcome email) to finish sign-in",
-              ].map((text, i) => (
-                <div
-                  key={i}
-                  className="flex items-start gap-2.5 text-xs text-neutral-600"
-                >
-                  <span className="w-5 h-5 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                    {i + 1}
-                  </span>
-                  <span className="leading-relaxed">{text}</span>
-                </div>
-              ))}
-            </div>
+        ) : (
+          <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs">
+            <AlertTriangle
+              size={15}
+              strokeWidth={1.75}
+              className="text-amber-700 shrink-0"
+              aria-hidden="true"
+            />
+            <span className="text-amber-900">
+              Welcome email failed — share credentials manually with{" "}
+              <span className="font-semibold">{registeredEmail}</span>
+            </span>
           </div>
-        </div>
+        )}
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            setStep(1);
-            setFormData({
-              hospitalName: "",
-              email: "",
-              phoneNumber: "",
-              address: "",
-              mobileSessionLimit: "2",
-            });
-            setLogoFile(null);
-            setLogoPreview(null);
-            setSubmitted(false);
-            setTermsAccepted(false);
-          }}
-          className="flex-1 py-3 px-4 text-sm font-semibold text-neutral-700 bg-surface-bg border border-neutral-200 rounded-xl hover:bg-neutral-100 transition-colors flex items-center justify-center gap-2"
+      {/* Equal-height 2-column cards */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+        {/* Left: Registered Details Receipt */}
+        <section
+          aria-labelledby="section-registered-details"
+          className="md:col-span-6 bg-surface-white rounded-2xl border border-neutral-200 shadow-card p-6 flex flex-col justify-between"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="w-4 h-4"
-            aria-hidden="true"
-          >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          Register Another
-        </button>
-        <button
-          type="button"
-          onClick={() => navigate("/hospitals")}
-          className="flex-1 py-3 px-4 bg-gradient-primary text-white text-sm font-semibold rounded-xl shadow-primary hover:shadow-card-hover transition-all flex items-center justify-center gap-2"
+          <div>
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-neutral-100">
+              <h3
+                id="section-registered-details"
+                className="text-sm font-semibold text-neutral-900"
+              >
+                Registered Details
+              </h3>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-50 text-primary-700 border border-primary-100">
+                {planBadge}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3.5 py-4 border-b border-neutral-100">
+              {logoPreview ? (
+                <img
+                  src={logoPreview}
+                  alt={formData.hospitalName || "Hospital logo"}
+                  className="w-11 h-11 rounded-xl object-cover border border-neutral-200 shrink-0"
+                />
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="w-11 h-11 rounded-xl bg-primary-50 border border-primary-100 text-primary-700 flex items-center justify-center font-heading font-semibold text-sm shrink-0"
+                >
+                  {getInitials(formData.hospitalName)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-neutral-900 truncate">
+                  {formData.hospitalName}
+                </p>
+                <p className="text-xs text-neutral-500 truncate mt-0.5">
+                  {formData.address.trim() || "No address provided"}
+                </p>
+              </div>
+            </div>
+
+            <dl className="pt-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-neutral-500 shrink-0">Email</dt>
+                <dd className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-neutral-900 font-medium truncate">
+                    {registeredEmail}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyEmail}
+                    title="Copy email"
+                    aria-label="Copy registered email"
+                    className="p-1 rounded-md text-neutral-400 hover:text-primary-600 hover:bg-primary-50 transition-colors duration-150 shrink-0"
+                  >
+                    {copiedEmail ? (
+                      <Check size={13} strokeWidth={2} className="text-emerald-600" />
+                    ) : (
+                      <Copy size={13} strokeWidth={1.5} />
+                    )}
+                  </button>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-neutral-500">Phone</dt>
+                <dd className="text-neutral-900 font-mono tabular-nums">
+                  +91 {formData.phoneNumber}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-neutral-500">Mobile device limit</dt>
+                <dd className="text-neutral-900 font-mono tabular-nums">
+                  {formData.mobileSessionLimit || "2"}{" "}
+                  {Number(formData.mobileSessionLimit || "2") === 1
+                    ? "device"
+                    : "devices"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-neutral-500">Access expires</dt>
+                <dd className="text-neutral-900 font-mono tabular-nums">
+                  {formattedExpiry}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        {/* Right: Hospital Onboarding Steps */}
+        <section
+          aria-labelledby="section-onboarding"
+          className="md:col-span-6 bg-surface-white rounded-2xl border border-neutral-200 shadow-card p-6 flex flex-col justify-between"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="w-4 h-4"
-            aria-hidden="true"
-          >
-            <line x1="19" y1="12" x2="5" y2="12" />
-            <polyline points="12 19 5 12 12 5" />
-          </svg>
-          Back to Hospitals
-        </button>
+          <div>
+            <div className="flex items-center gap-2 pb-4 border-b border-neutral-100">
+              <ShieldCheck
+                size={16}
+                strokeWidth={1.75}
+                className="text-primary-600 shrink-0"
+                aria-hidden="true"
+              />
+              <h3
+                id="section-onboarding"
+                className="text-sm font-semibold text-neutral-900"
+              >
+                Hospital Onboarding Steps
+              </h3>
+            </div>
+
+            <ol className="pt-4 space-y-4">
+              {[
+                {
+                  title: "Sign in with temporary password",
+                  desc: "Use the temporary password sent to the hospital email.",
+                },
+                {
+                  title: "Set a permanent password",
+                  desc: "The hospital will be prompted to update it on first login.",
+                },
+                {
+                  title: "Verify 6-digit Auth Code",
+                  desc: "Enter the Auth Code from the welcome email on every sign-in.",
+                },
+              ].map((item, i) => (
+                <li key={i} className="flex items-start gap-3">
+                  <span className="w-6 h-6 rounded-lg bg-primary-50 border border-primary-100 text-primary-700 flex items-center justify-center font-mono tabular-nums font-semibold text-xs shrink-0 mt-0.5">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold text-neutral-900">
+                      {item.title}
+                    </p>
+                    <p className="text-xs text-neutral-500 mt-0.5 leading-relaxed">
+                      {item.desc}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
       </div>
     </div>
   );
@@ -693,90 +1032,92 @@ export const HospitalRegistration: React.FC = () => {
   // ── Page shell ───────────────────────────────────────────────────────────
 
   return (
-    <div className="relative min-h-screen bg-surface-bg pt-16 overflow-hidden">
+    <div className="min-h-screen bg-surface-bg pt-16">
       <Navbar />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-24 -right-16 w-96 h-96 rounded-full bg-primary-100/50 blur-3xl"
-      />
 
-      <div className="relative flex items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
-        <div className="w-full max-w-4xl">
-          <div className="bg-surface-white rounded-2xl shadow-card border border-neutral-200 overflow-hidden">
-            {/* Gradient banner */}
-            <div className="relative bg-gradient-primary px-6 sm:px-8 py-6 overflow-hidden">
-              <div
-                aria-hidden="true"
-                className="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-white/10"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute -left-4 -bottom-4 w-20 h-20 rounded-full bg-white/10"
-              />
-              <div className="relative">
-                <div className="flex items-center gap-3 mb-1">
-                  <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-sm flex items-center justify-center text-white ring-1 ring-inset ring-white/20">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.75"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="w-5 h-5"
-                      aria-hidden="true"
-                    >
-                      <path d="M3 21h18" />
-                      <path d="M5 21V7l7-4 7 4v14" />
-                      <path d="M9 9h6" />
-                      <path d="M9 13h6" />
-                      <path d="M9 17h6" />
-                    </svg>
-                  </div>
-                  <h1 className="font-heading text-xl font-bold text-white tracking-tight">
-                    {step === 1 ? "Register Hospital" : "Registration Complete"}
-                  </h1>
-                </div>
-                <p className="text-white/80 text-sm ml-[52px]">
-                  {step === 1
-                    ? "Fill in the details to add a new hospital"
-                    : "Hospital has been successfully created"}
-                </p>
-
-                {/* Progress bars */}
-                <div className="flex gap-2 mt-5 ml-[52px]">
-                  <div className="h-1 flex-1 rounded-full bg-white" />
-                  <div
-                    className={`h-1 flex-1 rounded-full transition-colors duration-500 ${step === 2 ? "bg-white" : "bg-white/30"
-                      }`}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Body */}
-            <div className="px-6 sm:px-8 py-6">
-              {displayError && (
-                <div className="mb-5">
-                  <ErrorMessage
-                    message={displayError}
-                    type="error"
-                    onClose={() => setDisplayError(null)}
-                  />
-                </div>
-              )}
-
-              {step === 1 ? renderStep1() : renderSuccess()}
-            </div>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5">
+          <div>
+            <button
+              type="button"
+              onClick={() => navigate("/hospitals")}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 hover:text-primary-700 transition-colors duration-150 mb-1.5"
+            >
+              <ArrowLeft size={13} strokeWidth={1.5} aria-hidden="true" />
+              <span>Back to Hospitals</span>
+            </button>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-neutral-900">
+              {step === 1 ? "Register Hospital" : "Registration Complete"}
+            </h1>
+            <p className="text-xs text-neutral-500 mt-0.5">
+              {step === 1
+                ? "Enter details to register a new hospital in MyMediVault."
+                : "Account created and ready for hospital sign-in."}
+            </p>
           </div>
 
-          {step === 1 && (
-            <p className="text-center text-xs text-neutral-500 mt-4">
-              Only system administrators can register new hospitals from webite.
-            </p>
+          {step === 1 ? (
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate("/hospitals")}
+                className="h-9 px-4 text-xs font-medium text-neutral-700 bg-surface-white border border-neutral-200 rounded-full hover:bg-neutral-50 active:scale-[0.98] transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none inline-flex items-center justify-center"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                form="hospital-registration-form"
+                disabled={loading || !termsAccepted}
+                className="h-9 px-5 bg-primary-600 hover:bg-primary-700 active:scale-[0.98] text-white text-xs font-medium rounded-full transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100 inline-flex items-center justify-center gap-1.5"
+              >
+                {loading ? (
+                  <>
+                    <Spinner variant="heartbeat" size="sm" />
+                    <span>Registering…</span>
+                  </>
+                ) : (
+                  <>
+                    <Check size={14} strokeWidth={2} aria-hidden="true" />
+                    <span>Register Hospital</span>
+                  </>
+                )}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleResetForAnother}
+                className="h-9 px-4 text-xs font-medium text-neutral-700 bg-surface-white border border-neutral-200 rounded-full hover:bg-neutral-50 active:scale-[0.98] transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none inline-flex items-center justify-center gap-1.5"
+              >
+                <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>Register Another</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/hospitals")}
+                className="h-9 px-5 bg-primary-600 hover:bg-primary-700 active:scale-[0.98] text-white text-xs font-medium rounded-full transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none inline-flex items-center justify-center gap-1.5"
+              >
+                <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span>Back to Hospitals</span>
+              </button>
+            </div>
           )}
-        </div>
-      </div>
+        </header>
+
+        {displayError && (
+          <div className="mb-5">
+            <ErrorMessage
+              message={displayError}
+              type="error"
+              onClose={() => setDisplayError(null)}
+            />
+          </div>
+        )}
+
+        {step === 1 ? renderStep1() : renderSuccess()}
+      </main>
     </div>
   );
 };

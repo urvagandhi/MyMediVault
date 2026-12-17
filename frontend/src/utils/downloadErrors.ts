@@ -81,6 +81,11 @@ export async function getReadableDownloadErrorMessage(error: unknown): Promise<s
 
   const body = await readErrorBody(response.data);
 
+  if ((body as { errorCode?: string } | null)?.errorCode === "SUBSCRIPTION_EXPIRED") {
+    window.dispatchEvent(new CustomEvent("subscription-expired", { detail: body }));
+    return body?.message || "Your hospital subscription has expired. Please contact your administrator to renew.";
+  }
+
   if (body?.detail) return body.detail;
   if (body?.message) return body.message;
 

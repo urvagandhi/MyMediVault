@@ -22,7 +22,7 @@ android {
         // TD-A05 (2026-04-25): BASE_URL is a build variable so staging/prod
         // can switch hosts without a source edit. Override per buildType
         // below. Reachable as `BuildConfig.BASE_URL` in Kotlin.
-        buildConfigField "String", "BASE_URL", "\"https://hospital-management-8lbf.onrender.com\""
+        buildConfigField "String", "BASE_URL", "\"https://mymedivault.in\""
         buildConfigField "String", "STORAGE_PROVIDER", "\"cloudinary\""
         buildConfigField "int", "MAX_UPLOAD_SIZE_MB", "20"
         buildConfigField "int", "MAX_SCAN_PAGES", "20"
@@ -58,6 +58,8 @@ android {
                 storePassword keystorePwd
                 keyAlias      "hms-upload"
                 keyPassword   keyPwd
+                enableV2Signing = true
+                enableV3Signing = true
             }
             // If unset, this signingConfig has no storeFile. Gradle will
             // refuse `assembleRelease` with a clear "keystore not specified"

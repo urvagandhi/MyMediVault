@@ -33,6 +33,13 @@ import { createSession, invalidateAllSessions, invalidateSession, parseMobileSes
 import getClientIp from "../utils/clientIp.js";
 import { comparePassword, hashPassword } from "../utils/hash.js";
 import { generateTempToken, verifyToken } from "../utils/jwt.js";
+import {
+  computeDefaultExpiry,
+  getDefaultTrialDays,
+  getSubscriptionExpiryMode,
+  parseSubscriptionDate,
+  resolveSubscriptionState,
+} from "../utils/subscription.js";
 import logger from "../utils/logger.js";
 
 /**
@@ -117,7 +124,16 @@ export const changePassword = async (req, res) => {
  */
 export const registerHospital = async (req, res) => {
   try {
-    const { hospitalName, email, phoneNumber, address, mobileSessionLimit } = req.body;
+    const {
+      hospitalName,
+      email,
+      phoneNumber,
+      address,
+      mobileSessionLimit,
+      subscriptionType,
+      trialDays,
+      subscriptionExpiresAt,
+    } = req.body;
 
     const parsedLimit = parseMobileSessionLimitInput(mobileSessionLimit);
     if (!parsedLimit.valid) {
@@ -126,6 +142,26 @@ export const registerHospital = async (req, res) => {
         message: parsedLimit.message,
       });
     }
+
+    const resolvedSubType = subscriptionType === "trial" ? "trial" : "subscription";
+    if (subscriptionType !== undefined && subscriptionType !== "" && !["trial", "subscription"].includes(subscriptionType)) {
+      return res.status(400).json({
+        success: false,
+        message: "Subscription type must be 'trial' or 'subscription'",
+      });
+    }
+
+    const parsedExpiry = parseSubscriptionDate(subscriptionExpiresAt);
+    if (parsedExpiry.error) {
+      return res.status(400).json({
+        success: false,
+        message: parsedExpiry.error,
+      });
+    }
+    const resolvedExpiresAt =
+      parsedExpiry.provided && parsedExpiry.value
+        ? parsedExpiry.value
+        : computeDefaultExpiry(resolvedSubType, { trialDays });
 
     // Required: hospitalName, email, phoneNumber. address and logo are optional.
     if (!hospitalName || !email || !phoneNumber) {
@@ -218,6 +254,9 @@ export const registerHospital = async (req, res) => {
       ...(address ? { address } : {}),
       ...(logoBase64 ? { logoUrl: logoBase64 } : {}),
       mobileSessionLimit: parsedLimit.value,
+      subscriptionType: resolvedSubType,
+      subscriptionStartsAt: new Date(),
+      subscriptionExpiresAt: resolvedExpiresAt,
       isActive: true,
       // Admin-set temp password must be changed on first login
       mustChangePassword: true,
@@ -244,12 +283,32 @@ export const registerHospital = async (req, res) => {
     let invitationSent = false;
     let emailError = null;
     try {
-      await sendWelcomeEmail(email, hospital.hospitalName, email, tempPassword, hospital.authCode);
-      invitationSent = true;
-      req.log.info({ event: "welcome_email_sent", email }, `Welcome email sent to ${email}`);
+      const mailResult = await sendWelcomeEmail(
+        email,
+        hospital.hospitalName,
+        email,
+        tempPassword,
+        hospital.authCode,
+      );
+      if (mailResult && mailResult.success === false) {
+        emailError = mailResult.error || "Failed to send invitation email";
+        req.log.error(
+          { event: "welcome_email_failed", err: emailError },
+          "Invitation email send failed",
+        );
+      } else {
+        invitationSent = true;
+        req.log.info(
+          { event: "welcome_email_sent", email },
+          `Welcome email sent to ${email}`,
+        );
+      }
     } catch (emailErr) {
       emailError = emailErr.message;
-      req.log.error({ event: "welcome_email_failed", err: emailErr }, "Invitation email send failed");
+      req.log.error(
+        { event: "welcome_email_failed", err: emailErr },
+        "Invitation email send failed",
+      );
       // Continue - hospital created, admin can share credentials manually
     }
 
@@ -576,6 +635,9 @@ export const verifyRegistrationOtp = async (req, res) => {
         ...(partial.address ? { address: partial.address } : {}),
         ...(partial.logoBase64 ? { logoUrl: partial.logoBase64 } : {}),
         isActive: true,
+        subscriptionType: "trial",
+        subscriptionStartsAt: new Date(),
+        subscriptionExpiresAt: computeDefaultExpiry("trial", { trialDays: getDefaultTrialDays() }),
         mustChangePassword: false,   // user chose their own password
         failedLoginAttempts: 0,
       });
@@ -795,6 +857,18 @@ export const login = async (req, res) => {
         code: "ACCOUNT_DISABLED",
         message: "Your account has been disabled by an administrator. Please contact support.",
       });
+    }
+
+    if (getSubscriptionExpiryMode() === "lockout") {
+      const subState = resolveSubscriptionState(hospital);
+      if (subState.isExpired) {
+        return res.status(403).json({
+          success: false,
+          errorCode: "SUBSCRIPTION_EXPIRED",
+          message: "Your hospital subscription has expired. Please contact your administrator to renew.",
+          subscriptionExpiresAt: subState.expiresAt,
+        });
+      }
     }
 
     let isPasswordValid;
