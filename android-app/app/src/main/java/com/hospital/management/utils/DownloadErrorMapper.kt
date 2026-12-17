@@ -19,6 +19,7 @@ object DownloadErrorMapper {
         val body = parseBody(errorBody)
         val detail = body?.optString("detail")?.takeIf { it.isNotBlank() }
         val message = body?.optString("message")?.takeIf { it.isNotBlank() }
+        val errorCode = body?.optString("errorCode")?.takeIf { it.isNotBlank() }
         val error = body?.optString("error")?.takeIf { it.isNotBlank() }
         val folderName = body?.optString("folder_name")?.takeIf { it.isNotBlank() }
         val minAchievable = body?.optDouble("min_achievable_mb", -1.0) ?: -1.0
@@ -27,7 +28,12 @@ object DownloadErrorMapper {
         val folderLabel = folderName?.let { "folder \"$it\"" } ?: "this download"
 
         return when (statusCode) {
-            401, 403 -> "Session expired. Please log in again."
+            403 -> if (errorCode == "SUBSCRIPTION_EXPIRED") {
+                message ?: "Your hospital subscription has expired. Please contact your administrator to renew."
+            } else {
+                "Session expired. Please log in again."
+            }
+            401 -> "Session expired. Please log in again."
             413 -> {
                 if (minAchievable > 0) {
                     val floor = "%.2f".format(minAchievable)
@@ -63,6 +69,9 @@ object DownloadErrorMapper {
         val cleanDetail = detail?.trim().orEmpty()
         return when (reason) {
             DownloadWorker.ERROR_AUTH_EXPIRED -> "Session expired. Please log in again."
+            DownloadWorker.ERROR_SUBSCRIPTION_EXPIRED -> cleanDetail.ifBlank {
+                "Your hospital subscription has expired. Please contact your administrator to renew."
+            }
             DownloadWorker.ERROR_STORAGE_FULL -> "Not enough storage space."
             DownloadWorker.ERROR_CANCELLED -> "Download cancelled."
             DownloadWorker.ERROR_BUSY -> cleanDetail.ifBlank {

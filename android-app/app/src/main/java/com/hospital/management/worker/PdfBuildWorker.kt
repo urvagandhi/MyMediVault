@@ -39,7 +39,7 @@ class PdfBuildWorker(
     companion object {
         private const val TAG = "PdfBuildWorker"
 
-        const val TAG_PDF_BUILD = "hms_pdf_build"
+        const val TAG_PDF_BUILD = "mymedivault_pdf_build"
 
         const val KEY_IDEMPOTENCY_KEY = "idempotency_key"
         const val KEY_FILE_NAME = "file_name"

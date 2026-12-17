@@ -116,7 +116,7 @@ object RetrofitClient {
  * session-revoked emails and the active-session list, instead of the default
  * okhttp/x.y.z string.
  *
- * Format: "HospitalHMS-Android/<versionName> (Android <sdk>; <manufacturer> <model>)"
+ * Format: "MyMediVault-Android/<versionName> (Android <sdk>; <manufacturer> <model>)"
  *
  * (X-Client-Type is set by AuthInterceptor — not duplicated here.)
  */
@@ -140,6 +140,6 @@ private class UserAgentInterceptor(private val context: Context) : Interceptor {
         val androidVersion = android.os.Build.VERSION.RELEASE ?: "?"
         val manufacturer = android.os.Build.MANUFACTURER ?: "Unknown"
         val model = android.os.Build.MODEL ?: "Device"
-        return "HospitalHMS-Android/$versionName (Android $androidVersion; $manufacturer $model)"
+        return "MyMediVault-Android/$versionName (Android $androidVersion; $manufacturer $model)"
     }
 }

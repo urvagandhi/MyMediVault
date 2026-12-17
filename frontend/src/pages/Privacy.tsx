@@ -47,7 +47,7 @@ const sections = [
           <li><span className="font-medium text-gray-700">MongoDB Atlas</span> — database hosting</li>
           <li><span className="font-medium text-gray-700">Firebase Cloud Messaging</span> — push notifications</li>
           <li><span className="font-medium text-gray-700">Brevo / SMTP provider</span> — transactional email (OTPs, alerts)</li>
-          <li><span className="font-medium text-gray-700">Render / Vercel</span> — application hosting</li>
+          <li><span className="font-medium text-gray-700">DigitalOcean</span> — application hosting</li>
           <li>Law enforcement when legally compelled</li>
         </ul>
       </>

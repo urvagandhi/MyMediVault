@@ -68,7 +68,7 @@ class SessionsAdapter(
 
     private fun humanizeUA(ua: String?): String {
         if (ua.isNullOrBlank()) return "Unknown device"
-        Regex("HospitalHMS-Android/[\\w.+-]+\\s*\\(Android\\s*([\\w.]+);\\s*([^)]+)\\)", RegexOption.IGNORE_CASE)
+        Regex("(?:MyMediVault|HospitalHMS)-Android/[\\w.+-]+\\s*\\(Android\\s*([\\w.]+);\\s*([^)]+)\\)", RegexOption.IGNORE_CASE)
             .find(ua)?.let { return "${it.groupValues[2].trim()} (Android ${it.groupValues[1]})" }
         val browser = when {
             Regex("Edg/").containsMatchIn(ua) -> "Edge"

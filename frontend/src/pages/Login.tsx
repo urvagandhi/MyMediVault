@@ -1,20 +1,53 @@
 /**
- * Login Page
- * Supports login via email or phone number (single field auto-detection).
- * Two-step auth: password → AUTH_CODE (or PASSWORD_CHANGE for first login).
+ * Login Page — full-page split-screen clinical sign-in.
+ * Supports login via email or phone number (single field auto-detection via icon).
+ * Two-step auth: password -> AUTH_CODE (or PASSWORD_CHANGE for first login).
  */
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import appLogo from "../assets/logo.png";
+import { AlertCircle, Eye, EyeOff, Mail, Phone, User, X } from "lucide-react";
+import {
+  AuthPanelMessage,
+  AuthSplitLayout,
+  pickAuthPanelMessage,
+} from "../components/AuthSplitLayout";
 import Spinner from "../components/Spinner";
 import { useAuth } from "../hooks/useAuth";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 // Change this to your organisation's IT support address.
-const SUPPORT_EMAIL = "support@hospitalmanagement.com";
+const SUPPORT_EMAIL = "urvagandhi24@gmail.com";
 
-/** Detect input type for client-side validation */
+const LOGIN_PANEL_MESSAGES: readonly AuthPanelMessage[] = [
+  {
+    headline: "Digital medical records, built for hospital teams",
+    description:
+      "Organize patient folders, manage multi-device access, and keep clinical records available across web and mobile.",
+  },
+  {
+    headline: "Structured patient folders, ready when care teams need them",
+    description:
+      "Search hospital records by patient, review folder history, and coordinate care from desktop or Android.",
+  },
+  {
+    headline: "Controlled access across every hospital device",
+    description:
+      "Manage concurrent mobile sessions, enforce password policies, and keep clinical data restricted to authorized staff.",
+  },
+  {
+    headline: "Fast clinical lookup without paper bottlenecks",
+    description:
+      "Store, browse, and retrieve patient records in seconds across your hospital's connected workstations.",
+  },
+  {
+    headline: "Protected sign-in for sensitive medical records",
+    description:
+      "Every web and mobile session is verified with your hospital credentials and 6-digit Auth Code.",
+  },
+];
+
+/** Detect input type for client-side validation & field icon */
 const detectIdentifierType = (value: string): "email" | "phone" | "unknown" => {
   if (value.includes("@")) return "email";
   const cleaned = value.replace(/[\s\-()]/g, "");
@@ -40,7 +73,7 @@ export const Login: React.FC = () => {
   const navigate = useNavigate();
   const { login, state } = useAuth();
 
-  useDocumentTitle("Login - MyMediVault");
+  useDocumentTitle("Login — MyMediVault");
 
   const [formData, setFormData] = useState({ identifier: "", password: "" });
   const [errors, setErrors] = useState({ identifier: "", password: "" });
@@ -121,396 +154,187 @@ export const Login: React.FC = () => {
     [formData.identifier],
   );
 
+  const panelMessage = useMemo(
+    () => pickAuthPanelMessage("mmv_login_panel_idx", LOGIN_PANEL_MESSAGES),
+    [],
+  );
+
   // Prevent flash of login screen while checking auth
   if (state.loading || state.isAuthenticated) {
     return (
-      <div className="min-h-screen bg-surface-bg flex items-center justify-center">
-        <Spinner variant="heartbeat" size="lg" className="text-primary-600" />
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <Spinner variant="heartbeat" size="lg" className="text-neutral-900" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-surface-bg flex flex-col items-center justify-center px-4 py-10 font-sans text-neutral-900 antialiased selection:bg-primary-100 selection:text-primary-700 relative overflow-hidden">
-      {/* Decorative background blurs */}
-      <div
-        aria-hidden="true"
-        className="absolute top-1/4 -left-20 w-80 h-80 bg-primary-100 rounded-full blur-[100px] opacity-60 -z-10"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute bottom-1/4 -right-20 w-96 h-96 bg-primary-200 rounded-full blur-[120px] opacity-30 -z-10"
-      />
+    <AuthSplitLayout
+      panelHeadline={panelMessage.headline}
+      panelDescription={panelMessage.description}
+    >
+      <div className="text-center mb-7">
+        <h1 className="font-heading text-2xl sm:text-[28px] font-semibold tracking-tight text-neutral-900">
+          Sign in
+        </h1>
+        <p className="text-xs sm:text-sm text-neutral-500 mt-2 leading-relaxed">
+          Enter your hospital email or phone number and password to access your
+          account.
+        </p>
+      </div>
 
-      {/* Main card */}
-      <main className="w-full max-w-[440px] bg-surface-white rounded-2xl p-8 sm:p-10 shadow-modal border border-neutral-200 relative z-10 animate-scale-in">
-        {/* Brand header */}
-        <header className="mb-8 flex flex-col items-start w-full">
-          <div className="flex items-center gap-3 mb-2">
-            <img
-              src={appLogo}
-              alt="HMS"
-              className="h-9 w-9 rounded-lg object-cover shadow-card"
-            />
-            <h1 className="text-[26px] font-bold tracking-tight text-primary-600 font-heading leading-none">
-              MyMediVault
-            </h1>
-          </div>
-          <p className="text-neutral-500 text-sm font-medium leading-relaxed max-w-[320px] mt-1">
-            Secure access to your clinical workspace.
-          </p>
-        </header>
-
-        {/* Error banner */}
-        {displayError && (
-          <div
-            role="alert"
-            className="mb-5 flex items-start gap-3 rounded-xl border border-danger/20 bg-danger/5 px-4 py-3 text-sm text-danger animate-fade-in"
+      {displayError && (
+        <div
+          role="alert"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-danger/25 bg-danger/5 px-3.5 py-2.5 text-xs text-danger"
+        >
+          <AlertCircle
+            size={16}
+            strokeWidth={1.75}
+            className="shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
+          <span className="flex-1 leading-relaxed">{displayError}</span>
+          <button
+            type="button"
+            onClick={() => setDisplayError(null)}
+            aria-label="Dismiss error"
+            className="text-danger/70 hover:text-danger transition-colors shrink-0"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-5 h-5 shrink-0 mt-0.5"
+            <X size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+        <div>
+          <label htmlFor="identifier" className="sr-only">
+            Email or phone number
+          </label>
+          <div className="relative">
+            <span
               aria-hidden="true"
+              className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-150 ${
+                identifierType === "email" || identifierType === "phone"
+                  ? "text-emerald-700"
+                  : "text-neutral-400"
+              }`}
             >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="8" x2="12" y2="12" />
-              <line x1="12" y1="16" x2="12.01" y2="16" />
-            </svg>
-            <span className="flex-1 leading-relaxed">{displayError}</span>
+              {identifierType === "email" ? (
+                <Mail size={16} strokeWidth={1.75} />
+              ) : identifierType === "phone" ? (
+                <Phone size={16} strokeWidth={1.75} />
+              ) : (
+                <User size={16} strokeWidth={1.5} />
+              )}
+            </span>
+            <input
+              id="identifier"
+              name="identifier"
+              type="text"
+              inputMode="email"
+              autoComplete="username"
+              autoFocus
+              required
+              placeholder="Email or phone number"
+              value={formData.identifier}
+              onChange={(e) => handleChange("identifier", e.target.value)}
+              aria-invalid={!!errors.identifier}
+              aria-describedby={errors.identifier ? "identifier-error" : undefined}
+              className={`w-full h-11 pl-10 pr-4 rounded-xl text-sm text-neutral-900 placeholder:text-neutral-400 border transition-[background-color,border-color,box-shadow] duration-150 focus:outline-none focus:bg-white focus:ring-2 ${
+                errors.identifier
+                  ? "bg-danger/5 border-danger focus:border-danger focus:ring-danger/15"
+                  : "bg-neutral-100/80 border-transparent focus:border-neutral-300 focus:ring-neutral-900/10"
+              }`}
+            />
+          </div>
+          {errors.identifier && (
+            <p id="identifier-error" className="text-xs text-danger mt-1.5 px-1">
+              {errors.identifier}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="password" className="sr-only">
+            Password
+          </label>
+          <div className="relative">
+            <input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              placeholder="Password"
+              value={formData.password}
+              onChange={(e) => handleChange("password", e.target.value)}
+              aria-invalid={!!errors.password}
+              aria-describedby={errors.password ? "password-error" : undefined}
+              className={`w-full h-11 pl-4 pr-11 rounded-xl text-sm text-neutral-900 placeholder:text-neutral-400 border transition-[background-color,border-color,box-shadow] duration-150 focus:outline-none focus:bg-white focus:ring-2 ${
+                errors.password
+                  ? "bg-danger/5 border-danger focus:border-danger focus:ring-danger/15"
+                  : "bg-neutral-100/80 border-transparent focus:border-neutral-300 focus:ring-neutral-900/10"
+              }`}
+            />
             <button
               type="button"
-              onClick={() => setDisplayError(null)}
-              aria-label="Dismiss error"
-              className="text-danger/70 hover:text-danger transition-colors shrink-0"
+              onClick={() => setShowPassword((s) => !s)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-neutral-400 hover:text-neutral-700 rounded-lg transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/20"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="w-4 h-4"
-                aria-hidden="true"
-              >
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              {showPassword ? (
+                <EyeOff size={16} strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
+              )}
             </button>
           </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5 w-full" noValidate>
-          {/* Identifier */}
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor="identifier"
-              className="text-[11px] font-semibold text-neutral-500 ml-1 tracking-wider uppercase"
-            >
-              Email or Phone
-            </label>
-            <div className="relative group">
-              <span
-                aria-hidden="true"
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-primary-500 transition-colors pointer-events-none"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-5 h-5"
-                >
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
-              </span>
-              <input
-                id="identifier"
-                name="identifier"
-                type="text"
-                inputMode="email"
-                autoComplete="username"
-                autoFocus
-                required
-                placeholder="admin@hospital.com  or  +91..."
-                value={formData.identifier}
-                onChange={(e) => handleChange("identifier", e.target.value)}
-                aria-invalid={!!errors.identifier}
-                aria-describedby={errors.identifier ? "identifier-error" : undefined}
-                className={`w-full bg-white text-neutral-900 rounded-xl pl-12 pr-4 py-3.5 text-base shadow-card ring-1 transition-all duration-200 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:shadow-card-hover ${errors.identifier
-                    ? "ring-danger/40 focus:ring-danger"
-                    : "ring-neutral-200 focus:ring-primary-500"
-                  }`}
-              />
-            </div>
-            {errors.identifier ? (
-              <p
-                id="identifier-error"
-                className="text-xs text-danger ml-1 flex items-center gap-1"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-3.5 h-3.5"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="8" x2="12" y2="12" />
-                  <line x1="12" y1="16" x2="12.01" y2="16" />
-                </svg>
-                {errors.identifier}
-              </p>
-            ) : identifierType ? (
-              <p className="text-xs text-neutral-400 ml-1">
-                Detected: {identifierType}
-              </p>
-            ) : null}
-          </div>
-
-          {/* Password */}
-          <div className="flex flex-col gap-2">
-            <label
-              htmlFor="password"
-              className="text-[11px] font-semibold text-neutral-500 ml-1 tracking-wider uppercase"
-            >
-              Password
-            </label>
-            <div className="relative group">
-              <span
-                aria-hidden="true"
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-primary-500 transition-colors pointer-events-none"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-5 h-5"
-                >
-                  <rect x="3" y="11" width="18" height="11" rx="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-              </span>
-              <input
-                id="password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                required
-                placeholder="••••••••"
-                value={formData.password}
-                onChange={(e) => handleChange("password", e.target.value)}
-                aria-invalid={!!errors.password}
-                aria-describedby={errors.password ? "password-error" : undefined}
-                className={`w-full bg-white text-neutral-900 rounded-xl pl-12 pr-12 py-3.5 text-base shadow-card ring-1 transition-all duration-200 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:shadow-card-hover ${errors.password
-                    ? "ring-danger/40 focus:ring-danger"
-                    : "ring-neutral-200 focus:ring-primary-500"
-                  }`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((s) => !s)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-neutral-400 hover:text-primary-500 hover:bg-neutral-100 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-              >
-                {showPassword ? (
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-5 h-5"
-                    aria-hidden="true"
-                  >
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                ) : (
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-5 h-5"
-                    aria-hidden="true"
-                  >
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                )}
-              </button>
-            </div>
-            {errors.password ? (
-              <p
-                id="password-error"
-                className="text-xs text-danger ml-1 flex items-center gap-1"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-3.5 h-3.5"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="8" x2="12" y2="12" />
-                  <line x1="12" y1="16" x2="12.01" y2="16" />
-                </svg>
-                {errors.password}
-              </p>
-            ) : null}
-
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => navigate("/forgot-password")}
-                className="text-[13px] font-semibold text-primary-600 hover:text-primary-700 transition-colors py-1 focus:outline-none focus-visible:underline"
-              >
-                Forgot Password?
-              </button>
-            </div>
-          </div>
-
-          {/* Primary CTA */}
-          <button
-            type="submit"
-            disabled={state.loading}
-            className="mt-2 w-full bg-gradient-primary text-white rounded-xl py-3.5 font-semibold text-base shadow-primary hover:shadow-card-hover hover:-translate-y-[1px] active:translate-y-[1px] active:shadow-none transition-all duration-200 flex items-center justify-center gap-2 group disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2"
-          >
-            {state.loading ? (
-              <>
-                <Spinner variant="heartbeat" size="sm" />
-                <span>Signing in...</span>
-              </>
-            ) : (
-              <>
-                <span>Sign In</span>
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="w-5 h-5 transition-transform group-hover:translate-x-1"
-                  aria-hidden="true"
-                >
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                  <polyline points="12 5 19 12 12 19" />
-                </svg>
-              </>
-            )}
-          </button>
-        </form>
-
-        {/* Support / biometric hint */}
-        <div className="mt-8 pt-6 border-t border-neutral-200 flex flex-col items-center gap-2 text-center">
-          {/* <p className="text-[13px] text-neutral-500 flex items-center gap-1.5">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-4 h-4 text-primary-500"
-              aria-hidden="true"
-            >
-              <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-              <line x1="12" y1="18" x2="12.01" y2="18" />
-            </svg>
-            Biometric login available on the Android app
-          </p> */}
-          <a
-            href={`mailto:${SUPPORT_EMAIL}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[13px] font-semibold text-primary-600 hover:text-primary-700 transition-colors flex items-center gap-1.5"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-4 h-4"
-              aria-hidden="true"
-            >
-              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-            </svg>
-            Contact IT Support
-          </a>
+          {errors.password && (
+            <p id="password-error" className="text-xs text-danger mt-1.5 px-1">
+              {errors.password}
+            </p>
+          )}
         </div>
-      </main>
 
-      {/* Footer legal links */}
-      <footer className="mt-10 flex flex-wrap justify-center gap-x-8 gap-y-3 text-xs font-medium text-neutral-400 relative z-0">
-        <button
-          type="button"
-          onClick={() => navigate("/privacy")}
-          className="hover:text-neutral-700 transition-colors flex items-center gap-1.5"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="w-3.5 h-3.5"
-            aria-hidden="true"
+        <div className="flex items-center justify-start pt-0.5">
+          <button
+            type="button"
+            onClick={() => navigate("/forgot-password")}
+            className="text-xs font-medium text-emerald-700 hover:text-emerald-800 hover:underline transition-colors duration-150 focus:outline-none focus-visible:underline"
           >
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
-          Privacy Policy
-        </button>
+            Forgot password?
+          </button>
+        </div>
+
         <button
-          type="button"
-          onClick={() => navigate("/terms")}
-          className="hover:text-neutral-700 transition-colors flex items-center gap-1.5"
+          type="submit"
+          disabled={state.loading}
+          className="w-full h-11 mt-2 bg-neutral-900 hover:bg-neutral-800 active:scale-[0.99] text-white rounded-xl text-sm font-medium transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className="w-3.5 h-3.5"
-            aria-hidden="true"
-          >
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="16" y1="13" x2="8" y2="13" />
-            <line x1="16" y1="17" x2="8" y2="17" />
-          </svg>
-          Terms of Service
+          {state.loading ? (
+            <>
+              <Spinner variant="heartbeat" size="sm" />
+              <span>Signing in…</span>
+            </>
+          ) : (
+            <span>Continue</span>
+          )}
         </button>
-      </footer>
-    </div>
+      </form>
+
+      <div className="mt-8 text-center text-xs text-neutral-500">
+        <p>Need help signing in?</p>
+        <a
+          href={`mailto:${SUPPORT_EMAIL}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-emerald-700 hover:text-emerald-800 hover:underline mt-0.5 inline-block"
+        >
+          {SUPPORT_EMAIL}
+        </a>
+      </div>
+    </AuthSplitLayout>
   );
 };
 

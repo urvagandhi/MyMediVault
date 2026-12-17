@@ -56,7 +56,7 @@ class UploadWorker(
         private const val DEFAULT_MAX_RETRIES = 3
 
         /** Tag every upload WorkRequest with this so logout can cancel them in bulk. */
-        const val TAG_UPLOAD = "hms_upload"
+        const val TAG_UPLOAD = "mymedivault_upload"
 
         // Input keys
         const val KEY_PATIENT_ID = "patient_id"
@@ -77,6 +77,7 @@ class UploadWorker(
         // Error categories
         const val ERROR_NETWORK = "NETWORK"
         const val ERROR_AUTH_EXPIRED = "AUTH_EXPIRED"
+        const val ERROR_SUBSCRIPTION_EXPIRED = "SUBSCRIPTION_EXPIRED"
         const val ERROR_SERVER = "SERVER_ERROR"
         const val ERROR_CANCELLED = "CANCELLED"
         const val ERROR_FILE_MISSING = "FILE_MISSING"
@@ -297,7 +298,9 @@ class UploadWorker(
             }
 
             val code = attempt.statusCode ?: 0
+            val isSubscriptionExpired = code == 403 && (attempt.message?.contains("subscription", ignoreCase = true) == true)
             val mappedReason = when {
+                isSubscriptionExpired -> "SUBSCRIPTION_EXPIRED:"
                 code == 401 || code == 403 -> "AUTH_REQUIRED:"
                 code == 413 -> "SIZE_EXCEEDED:"
                 code in 400..499 -> "SERVER_REJECTED:"
@@ -305,6 +308,7 @@ class UploadWorker(
                 else -> "NETWORK:" // fallback for timeouts/unknown
             }
             val reason = when {
+                isSubscriptionExpired -> ERROR_SUBSCRIPTION_EXPIRED
                 code == 401 || code == 403 -> ERROR_AUTH_EXPIRED
                 code in 500..599 -> ERROR_SERVER
                 else -> ERROR_NETWORK
