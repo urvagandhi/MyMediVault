@@ -5,6 +5,7 @@
 
 import crypto from "crypto";
 import Hospital from "../models/Hospital.js";
+import Patient from "../models/Patient.js";
 import AuditLog from "../models/AuditLog.js";
 import { hashPassword, comparePassword } from "../utils/hash.js";
 import {
@@ -88,9 +89,26 @@ export const getAllHospitals = async (req, res) => {
     const hospitals = hasMore ? rows.slice(0, limit) : rows;
     const nextCursor = hasMore ? String(hospitals[hospitals.length - 1]._id) : null;
 
+    const hospitalIds = hospitals.map((h) => h._id);
+    const patientCountMap = new Map();
+    if (hospitalIds.length > 0) {
+      const counts = await Patient.aggregate([
+        { $match: { hospitalId: { $in: hospitalIds } } },
+        { $group: { _id: "$hospitalId", count: { $sum: 1 } } },
+      ]);
+      for (const row of counts) {
+        patientCountMap.set(String(row._id), row.count);
+      }
+    }
+
+    const dataWithCounts = hospitals.map((h) => ({
+      ...h.toJSON(),
+      patientCount: patientCountMap.get(String(h._id)) ?? 0,
+    }));
+
     const response = {
       success: true,
-      data: hospitals,
+      data: dataWithCounts,
       count: hospitals.length,
       nextCursor,
       limit,
@@ -343,6 +361,23 @@ export const updateHospital = async (req, res) => {
 
     // Only admins can update subscription fields, and admin accounts never have a subscription
     if (isAdminCaller && hospital.role !== "admin") {
+      const currentPlanType = hospital.subscriptionType === "trial" ? "trial" : "subscription";
+      if (subscriptionType === "trial" && currentPlanType !== "trial") {
+        return res.status(400).json({
+          success: false,
+          message: "A hospital on an existing subscription plan cannot be switched back to trial",
+        });
+      }
+
+      const nextExpiry = parsedExpiry.provided ? parsedExpiry.value : hospital.subscriptionExpiresAt;
+      const nextGrace = parsedGrace.provided ? parsedGrace.value : hospital.gracePeriodEndsAt;
+      if (nextExpiry && nextGrace && nextGrace < nextExpiry) {
+        return res.status(400).json({
+          success: false,
+          message: "Grace period end date cannot be earlier than the expiry date",
+        });
+      }
+
       if (subscriptionType === "trial" || subscriptionType === "subscription") {
         hospital.subscriptionType = subscriptionType;
       }

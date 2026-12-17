@@ -574,6 +574,15 @@ export const ForgotPassword: React.FC = () => {
                   <span>{r.label}</span>
                 </li>
               ))}
+              <li className="flex items-center gap-2 text-neutral-500">
+                <span
+                  aria-hidden="true"
+                  className="w-4 h-4 rounded-full flex items-center justify-center bg-white border border-neutral-200 text-neutral-400"
+                >
+                  <Info size={10} strokeWidth={2.25} />
+                </span>
+                <span>Different from your previous password</span>
+              </li>
             </ul>
           </div>
 

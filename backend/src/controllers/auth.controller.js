@@ -62,6 +62,14 @@ export const changePassword = async (req, res) => {
     const hospital = await Hospital.findById(hospitalId);
     if (!hospital) return res.status(404).json({ success: false, message: "Hospital not found" });
 
+    const sameAsCurrent = await comparePassword(newPassword, hospital.passwordHash);
+    if (sameAsCurrent) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be different from your current password",
+      });
+    }
+
     // Hash and update password, clear mustChangePassword flag
     const newHash = await hashPassword(newPassword);
     hospital.passwordHash = newHash;

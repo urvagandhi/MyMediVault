@@ -368,6 +368,8 @@ const Security: React.FC<SecurityProps> = ({ defaultTab = "sessions" }) => {
     [newPw],
   );
   const satisfiedCount = ruleState.filter((r) => r.ok).length;
+  const sameAsCurrent =
+    currentPw.length > 0 && newPw.length > 0 && newPw === currentPw;
   const confirmMatches = confirmPw.length > 0 && newPw === confirmPw;
   const confirmMismatch = confirmPw.length > 0 && newPw !== confirmPw;
   const strengthIdx = Math.min(satisfiedCount, STRENGTH_LABELS.length - 1);
@@ -782,14 +784,22 @@ const Security: React.FC<SecurityProps> = ({ defaultTab = "sessions" }) => {
                   <div className="border-t border-neutral-100" />
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <PasswordField
-                      id="new"
-                      label="New Password"
-                      value={newPw}
-                      onChange={setNewPw}
-                      placeholder="Enter new password"
-                      mono
-                    />
+                    <div>
+                      <PasswordField
+                        id="new"
+                        label="New Password"
+                        value={newPw}
+                        onChange={setNewPw}
+                        placeholder="Enter new password"
+                        mono
+                      />
+                      {sameAsCurrent && (
+                        <p className="text-xs text-danger flex items-center gap-1.5 mt-1.5">
+                          <AlertCircle size={13} strokeWidth={1.75} aria-hidden="true" />
+                          <span>New password must be different from your current password.</span>
+                        </p>
+                      )}
+                    </div>
                     <div>
                       <PasswordField
                         id="confirm"
@@ -843,6 +853,7 @@ const Security: React.FC<SecurityProps> = ({ defaultTab = "sessions" }) => {
                       pwLoading ||
                       !currentPw ||
                       satisfiedCount < RULES.length ||
+                      sameAsCurrent ||
                       !confirmMatches
                     }
                     className="h-9 px-5 inline-flex items-center gap-1.5 rounded-full text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 active:scale-[0.98] transition-[background-color,transform,opacity] duration-150 disabled:opacity-45 disabled:cursor-not-allowed"
@@ -931,6 +942,33 @@ const Security: React.FC<SecurityProps> = ({ defaultTab = "sessions" }) => {
                         <span>{r.label}</span>
                       </li>
                     ))}
+                    <li
+                      className={`flex items-center gap-2 transition-colors duration-150 ${
+                        sameAsCurrent
+                          ? "text-danger font-medium"
+                          : newPw && currentPw
+                            ? "text-emerald-700 font-medium"
+                            : "text-neutral-500"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`w-4 h-4 rounded-full flex items-center justify-center transition-[background-color,transform] duration-200 ${
+                          sameAsCurrent
+                            ? "bg-danger/10 text-danger scale-100"
+                            : newPw && currentPw
+                              ? "bg-emerald-100 text-emerald-700 scale-100"
+                              : "bg-neutral-100 text-neutral-400 scale-95"
+                        }`}
+                      >
+                        {sameAsCurrent ? (
+                          <X size={10} strokeWidth={2.5} />
+                        ) : (
+                          <Check size={10} strokeWidth={2.5} />
+                        )}
+                      </span>
+                      <span>Different from current password</span>
+                    </li>
                   </ul>
                 </div>
               </aside>
