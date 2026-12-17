@@ -65,9 +65,11 @@ export const OptimizedImage: React.FC<OptimizedImageProps> = ({
     }
   }, [sources]);
 
+  const hasPositionClass = /\b(absolute|fixed|sticky|relative)\b/.test(className);
+
   return (
     <div
-      className={`relative overflow-hidden ${className}`}
+      className={`${hasPositionClass ? "" : "relative "}overflow-hidden ${className}`}
       aria-hidden={ariaHidden || undefined}
     >
       {/* Instant 24px LQIP blur-up placeholder */}
