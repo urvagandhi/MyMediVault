@@ -11,6 +11,7 @@ import connectDB from "./config/db.js";
 import config from "./config/env.js";
 // import scheduleAutoDelete from "./jobs/autoDelete.job.js";
 import scheduleIdleSweep from "./jobs/idleSweep.job.js";
+import scheduleSubscriptionSweep from "./jobs/subscriptionSweep.job.js";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { generalLimiter } from "./middleware/rateLimiter.js";
 import adminRoutes from "./routes/admin.routes.js";
@@ -208,6 +209,9 @@ const startServer = async () => {
     // Schedule idle-session sweep — retires sessions idle > 15 min so closing
     // a tab without explicit logout doesn't leave ghost rows in the list.
     scheduleIdleSweep();
+
+    // Schedule daily subscription expiry & reminder sweep
+    scheduleSubscriptionSweep();
 
     // Start Express server
     const server = app.listen(config.PORT, () => {

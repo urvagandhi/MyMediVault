@@ -90,6 +90,18 @@ router.post(
       .optional({ values: "falsy" })
       .isInt({ min: 1, max: 50 })
       .withMessage("Mobile device limit must be a whole number between 1 and 50"),
+    body("subscriptionType")
+      .optional({ values: "falsy" })
+      .isIn(["trial", "subscription"])
+      .withMessage("Subscription type must be 'trial' or 'subscription'"),
+    body("trialDays")
+      .optional({ values: "falsy" })
+      .isInt({ min: 1, max: 90 })
+      .withMessage("Trial days must be a whole number between 1 and 90"),
+    body("subscriptionExpiresAt")
+      .optional({ values: "falsy" })
+      .isISO8601()
+      .withMessage("Subscription expiry date must be a valid ISO date"),
   ],
   handleValidationErrors,
   registerHospital,
@@ -138,6 +150,18 @@ router.post(
       .optional({ values: "falsy" })
       .isInt({ min: 1, max: 50 })
       .withMessage("Mobile device limit must be a whole number between 1 and 50"),
+    body("subscriptionType")
+      .optional({ values: "falsy" })
+      .isIn(["trial", "subscription"])
+      .withMessage("Subscription type must be 'trial' or 'subscription'"),
+    body("trialDays")
+      .optional({ values: "falsy" })
+      .isInt({ min: 1, max: 90 })
+      .withMessage("Trial days must be a whole number between 1 and 90"),
+    body("subscriptionExpiresAt")
+      .optional({ values: "falsy" })
+      .isISO8601()
+      .withMessage("Subscription expiry date must be a valid ISO date"),
   ],
   handleValidationErrors,
   registerSelfService,

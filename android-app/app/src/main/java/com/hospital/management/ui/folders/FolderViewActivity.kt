@@ -119,22 +119,48 @@ class FolderViewActivity : BaseActivity() {
 
         // Edit Button Logic
         findViewById<View>(R.id.btnEditPatient).setOnClickListener {
-            val currentPatient = patientViewModel.currentPatient.value
-            if (currentPatient != null && currentPatient._id == patientId) {
-                showEditPatientDialog(currentPatient)
-            } else {
-                Toast.makeText(this, "Patient data not fully loaded yet", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                if (withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }) {
+                    showSubscriptionExpiredDialog()
+                    return@launch
+                }
+                val currentPatient = patientViewModel.currentPatient.value
+                if (currentPatient != null && currentPatient._id == patientId) {
+                    showEditPatientDialog(currentPatient)
+                } else {
+                    Toast.makeText(this@FolderViewActivity, "Patient data not fully loaded yet", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
         // FAB for download all
         findViewById<View>(R.id.fabDownloadAll).setOnClickListener {
-            showDownloadOptionsDialog()
+            lifecycleScope.launch {
+                if (withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }) {
+                    showSubscriptionExpiredDialog()
+                    return@launch
+                }
+                showDownloadOptionsDialog()
+            }
         }
 
         // FAB for create folder
         findViewById<View>(R.id.fabCreateFolder)?.setOnClickListener {
-            showCreateFolderDialog()
+            lifecycleScope.launch {
+                if (withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }) {
+                    showSubscriptionExpiredDialog()
+                    return@launch
+                }
+                showCreateFolderDialog()
+            }
+        }
+
+        lifecycleScope.launch {
+            val expired = withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }
+            val alpha = if (expired) 0.55f else 1.0f
+            findViewById<View>(R.id.btnEditPatient)?.alpha = alpha
+            findViewById<View>(R.id.fabDownloadAll)?.alpha = alpha
+            findViewById<View>(R.id.fabCreateFolder)?.alpha = alpha
         }
 
         findViewById<com.hospital.management.ui.components.WorkProgressBanner>(R.id.workProgressBanner)

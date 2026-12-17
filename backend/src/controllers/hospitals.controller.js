@@ -14,7 +14,9 @@ import {
   sendAccountDisabledEmail,
   sendAccountEnabledEmail,
   sendAccountDeletedEmail,
+  sendSessionRevokedEmail,
 } from "../services/mail.service.js";
+import { parseSubscriptionDate } from "../utils/subscription.js";
 import {
   setContactChangeRequest,
   getContactChangeRequest,
@@ -24,6 +26,7 @@ import {
 import getClientIp from "../utils/clientIp.js";
 import { uploadBuffer } from "../services/storage.service.js";
 import { parseMobileSessionLimitInput } from "../services/token.service.js";
+import { notifySessionRevoked } from "../services/push.service.js";
 
 /**
  * Get all hospitals (cursor-paginated, admin-only).
@@ -194,7 +197,18 @@ export const getHospitalById = async (req, res) => {
 export const updateHospital = async (req, res) => {
   try {
     const { id } = req.params;
-    const { hospitalName, email, phone, address, isActive, mobileSessionLimit } = req.body;
+    const {
+      hospitalName,
+      email,
+      phone,
+      address,
+      isActive,
+      mobileSessionLimit,
+      subscriptionType,
+      subscriptionExpiresAt,
+      gracePeriodEndsAt,
+      subscriptionNotes,
+    } = req.body;
     // verifyAdminOrSelf sets req.isSelf=true even when an admin edits their own record.
     const isAdminCaller = req.hospital?.role === "admin" || !req.isSelf;
 
@@ -206,6 +220,32 @@ export const updateHospital = async (req, res) => {
         return res.status(400).json({
           success: false,
           message: parsedLimit.message,
+        });
+      }
+    }
+
+    // Validate subscription fields when provided by an admin
+    let parsedExpiry = { provided: false, value: undefined };
+    let parsedGrace = { provided: false, value: undefined };
+    if (isAdminCaller) {
+      if (subscriptionType !== undefined && subscriptionType !== "" && !["trial", "subscription"].includes(subscriptionType)) {
+        return res.status(400).json({
+          success: false,
+          message: "Subscription type must be 'trial' or 'subscription'",
+        });
+      }
+      parsedExpiry = parseSubscriptionDate(subscriptionExpiresAt);
+      if (parsedExpiry.error) {
+        return res.status(400).json({ success: false, message: parsedExpiry.error });
+      }
+      parsedGrace = parseSubscriptionDate(gracePeriodEndsAt);
+      if (parsedGrace.error) {
+        return res.status(400).json({ success: false, message: parsedGrace.error });
+      }
+      if (subscriptionNotes !== undefined && String(subscriptionNotes).trim().length > 500) {
+        return res.status(400).json({
+          success: false,
+          message: "Subscription notes must be 500 characters or less",
         });
       }
     }
@@ -249,6 +289,10 @@ export const updateHospital = async (req, res) => {
       address: hospital.address,
       isActive: hospital.isActive,
       mobileSessionLimit: hospital.mobileSessionLimit ?? null,
+      subscriptionType: hospital.subscriptionType,
+      subscriptionExpiresAt: hospital.subscriptionExpiresAt ? hospital.subscriptionExpiresAt.toISOString() : null,
+      gracePeriodEndsAt: hospital.gracePeriodEndsAt ? hospital.gracePeriodEndsAt.toISOString() : null,
+      subscriptionNotes: hospital.subscriptionNotes || "",
     };
 
     // Check if email is already taken by another hospital
@@ -297,6 +341,30 @@ export const updateHospital = async (req, res) => {
       hospital.mobileSessionLimit = parsedLimit.value;
     }
 
+    // Only admins can update subscription fields, and admin accounts never have a subscription
+    if (isAdminCaller && hospital.role !== "admin") {
+      if (subscriptionType === "trial" || subscriptionType === "subscription") {
+        hospital.subscriptionType = subscriptionType;
+      }
+      if (parsedExpiry.provided) {
+        hospital.subscriptionExpiresAt = parsedExpiry.value;
+        if (parsedExpiry.value && parsedExpiry.value > new Date()) {
+          hospital.lastExpiryReminderDays = null;
+        }
+      }
+      if (parsedGrace.provided) {
+        hospital.gracePeriodEndsAt = parsedGrace.value;
+      }
+      if (subscriptionNotes !== undefined) {
+        hospital.subscriptionNotes = String(subscriptionNotes).trim();
+      }
+    } else if (hospital.role === "admin") {
+      hospital.subscriptionType = "subscription";
+      hospital.subscriptionExpiresAt = null;
+      hospital.gracePeriodEndsAt = null;
+      hospital.lastExpiryReminderDays = null;
+    }
+
     // Handle logo upload if provided
     let logoUpdated = false;
     if (req.file) {
@@ -326,6 +394,10 @@ export const updateHospital = async (req, res) => {
     if ((preChange.address || "") !== (hospital.address || "")) changedFields.push("address");
     if (preChange.isActive !== hospital.isActive) changedFields.push("isActive");
     if (preChange.mobileSessionLimit !== (hospital.mobileSessionLimit ?? null)) changedFields.push("mobileSessionLimit");
+    if (preChange.subscriptionType !== hospital.subscriptionType) changedFields.push("subscriptionType");
+    if (preChange.subscriptionExpiresAt !== (hospital.subscriptionExpiresAt ? hospital.subscriptionExpiresAt.toISOString() : null)) changedFields.push("subscriptionExpiresAt");
+    if (preChange.gracePeriodEndsAt !== (hospital.gracePeriodEndsAt ? hospital.gracePeriodEndsAt.toISOString() : null)) changedFields.push("gracePeriodEndsAt");
+    if (preChange.subscriptionNotes !== (hospital.subscriptionNotes || "")) changedFields.push("subscriptionNotes");
 
     AuditLog.create({
       userId: hospital._id,
@@ -341,6 +413,66 @@ export const updateHospital = async (req, res) => {
         activeTransition,
       },
     }).catch((e) => req.log.error({ event: "audit_log_hospital_updated_failed", err: e }, "AuditLog error (hospital updated)"));
+
+    const subscriptionChanged = changedFields.some((f) =>
+      ["subscriptionType", "subscriptionExpiresAt", "gracePeriodEndsAt", "subscriptionNotes"].includes(f),
+    );
+    if (subscriptionChanged) {
+      AuditLog.create({
+        userId: hospital._id,
+        action: "SUBSCRIPTION_UPDATED",
+        status: "SUCCESS",
+        ipAddress: getClientIp(req),
+        userAgent: req.headers["user-agent"],
+        details: {
+          targetHospitalId: String(hospital._id),
+          initiatedBy: req.hospital?.id ? String(req.hospital.id) : null,
+          subscriptionType: hospital.subscriptionType,
+          subscriptionExpiresAt: hospital.subscriptionExpiresAt,
+          gracePeriodEndsAt: hospital.gracePeriodEndsAt,
+          subscriptionNotes: hospital.subscriptionNotes,
+        },
+      }).catch((e) => req.log.error({ event: "audit_log_subscription_updated_failed", err: e }, "AuditLog error (subscription updated)"));
+    }
+
+    // If admin lowered mobileSessionLimit below active mobile sessions, revoke oldest excess sessions immediately
+    if (isAdminCaller && parsedLimit !== null && parsedLimit.value !== null) {
+      try {
+        const Session = (await import("../models/Session.js")).default;
+        const activeMobile = await Session.find({
+          hospitalId: hospital._id,
+          isActive: true,
+          revokedAt: null,
+          isMobile: true,
+        })
+          .sort({ lastSeenAt: -1, createdAt: -1 })
+          .select("_id deviceName userAgent ipAddress")
+          .lean();
+
+        if (activeMobile.length > parsedLimit.value) {
+          const toRevoke = activeMobile.slice(parsedLimit.value);
+          const now = new Date();
+          await Session.updateMany(
+            { _id: { $in: toRevoke.map((s) => s._id) } },
+            { $set: { isActive: false, revokedAt: now, revokedReason: "SESSION_LIMIT_EXCEEDED" } },
+          );
+          notifySessionRevoked(hospital._id).catch(() => {});
+          if (hospital.email) {
+            for (const revoked of toRevoke) {
+              sendSessionRevokedEmail(hospital.email, {
+                hospitalName: hospital.hospitalName,
+                userAgent: revoked.userAgent || revoked.deviceName,
+                ipAddress: revoked.ipAddress,
+                reason: "SESSION_LIMIT_EXCEEDED",
+                limit: parsedLimit.value,
+              }).catch(() => {});
+            }
+          }
+        }
+      } catch (e) {
+        req.log.error({ event: "update_hospital_limit_evict_failed", err: e }, "[updateHospital] excess mobile session revoke failed");
+      }
+    }
 
     // On isActive transition, revoke sessions (if disabled) and notify via email.
     // Fire-and-forget — do not block the response.
@@ -553,7 +685,25 @@ export const patchMe = async (req, res) => {
     const hospital = await Hospital.findById(hospitalId);
     if (!hospital) return res.status(404).json({ success: false, message: "Hospital not found" });
 
-    const { hospitalName, address } = req.body || {};
+    const {
+      hospitalName,
+      address,
+      subscriptionType,
+      subscriptionExpiresAt,
+      gracePeriodEndsAt,
+      subscriptionNotes,
+    } = req.body || {};
+    if (
+      subscriptionType !== undefined ||
+      subscriptionExpiresAt !== undefined ||
+      gracePeriodEndsAt !== undefined ||
+      subscriptionNotes !== undefined
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "Only administrators can modify subscription settings",
+      });
+    }
     const changes = {};
 
     if (typeof hospitalName === "string" && hospitalName.trim()) {

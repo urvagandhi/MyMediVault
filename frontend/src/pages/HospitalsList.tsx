@@ -13,6 +13,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import { Check, ImagePlus, Upload, X } from "lucide-react";
 import { ErrorMessage } from "../components/ErrorMessage";
 import Spinner from "../components/Spinner";
 import { useAuth } from "../hooks/useAuth";
@@ -32,10 +33,35 @@ interface Hospital {
   logoUrl?: string;
   isActive: boolean;
   mobileSessionLimit?: number | null;
+  subscriptionType?: "trial" | "subscription";
+  subscriptionExpiresAt?: string | null;
+  gracePeriodEndsAt?: string | null;
+  subscriptionNotes?: string;
+  subscriptionStatus?: "active" | "trialing" | "grace_period" | "expired";
+  daysRemaining?: number | null;
   createdAt: string;
   role?: "admin" | "hospital";
   mustChangePassword?: boolean;
 }
+
+const toDateInputValue = (iso?: string | null): string => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+};
+
+const formatShortDate = (iso?: string | null): string => {
+  if (!iso) return "No expiry";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "No expiry";
+  return d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+};
 
 // Shared input styling (focus ring matches Profile / HospitalRegistration)
 const INPUT_BASE =
@@ -74,6 +100,10 @@ export const HospitalsList: React.FC = () => {
     address: "",
     isActive: true,
     mobileSessionLimit: "2",
+    subscriptionType: "subscription" as "trial" | "subscription",
+    subscriptionExpiresAt: "",
+    gracePeriodEndsAt: "",
+    subscriptionNotes: "",
   });
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
@@ -230,6 +260,10 @@ export const HospitalsList: React.FC = () => {
       address: h.address || "",
       isActive: h.isActive,
       mobileSessionLimit: String(h.mobileSessionLimit ?? 2),
+      subscriptionType: h.subscriptionType === "trial" ? "trial" : "subscription",
+      subscriptionExpiresAt: toDateInputValue(h.subscriptionExpiresAt),
+      gracePeriodEndsAt: toDateInputValue(h.gracePeriodEndsAt),
+      subscriptionNotes: h.subscriptionNotes || "",
     });
     setLogoFile(null);
     setLogoPreview(h.logoUrl || null);
@@ -287,9 +321,15 @@ export const HospitalsList: React.FC = () => {
       body.append("address", editForm.address || "");
       body.append("isActive", editForm.isActive.toString());
       body.append("mobileSessionLimit", limitStr);
+      if (editingHospital.role !== "admin") {
+        body.append("subscriptionType", editForm.subscriptionType);
+        body.append("subscriptionExpiresAt", editForm.subscriptionExpiresAt);
+        body.append("gracePeriodEndsAt", editForm.gracePeriodEndsAt);
+        body.append("subscriptionNotes", editForm.subscriptionNotes);
+      }
       if (logoFile) body.append("logo", logoFile);
 
-      const response = await api.put<{ data: { logoUrl: string } }>(
+      const response = await api.put<{ data: Hospital }>(
         `/hospitals/${editingHospital._id}`,
         body,
         { 
@@ -304,10 +344,11 @@ export const HospitalsList: React.FC = () => {
 
       setEditSuccess("Hospital updated successfully!");
 
+      const serverHospital = response.data.data;
       const updated = {
         ...editForm,
+        ...serverHospital,
         mobileSessionLimit: parsedLimit,
-        logoUrl: response.data.data.logoUrl,
       };
       setHospitals(
         hospitals.map((h) =>
@@ -797,6 +838,29 @@ export const HospitalsList: React.FC = () => {
                       </span>
                     </div>
 
+                    {h.role !== "admin" && h.subscriptionExpiresAt && (
+                      <div className="mb-3 flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-md ${
+                            h.subscriptionStatus === "expired"
+                              ? "bg-danger/10 text-danger"
+                              : h.subscriptionStatus === "grace_period" || (h.daysRemaining !== null && h.daysRemaining !== undefined && h.daysRemaining <= 7)
+                                ? "bg-amber-50 text-amber-800 border border-amber-200"
+                                : h.subscriptionType === "trial"
+                                  ? "bg-primary-50 text-primary-700"
+                                  : "bg-neutral-100 text-neutral-700"
+                          }`}
+                        >
+                          {h.subscriptionType === "trial" ? "Trial" : "Plan"} ·{" "}
+                          {h.subscriptionStatus === "expired"
+                            ? `Expired ${formatShortDate(h.subscriptionExpiresAt)}`
+                            : h.subscriptionStatus === "grace_period"
+                              ? "Grace Period"
+                              : `Exp ${formatShortDate(h.subscriptionExpiresAt)}`}
+                        </span>
+                      </div>
+                    )}
+
                     <div className="space-y-2.5">
                       {h.authCode && (
                         <Detail
@@ -1137,81 +1201,73 @@ export const HospitalsList: React.FC = () => {
         {editingHospital && (
           <ModalShell
             onClose={() => setEditingHospital(null)}
-            maxWidthClass="sm:max-w-2xl"
+            maxWidthClass="sm:max-w-3xl"
           >
-            <div className="p-6 sm:p-8">
-              <div className="flex items-center justify-between mb-6">
-                <div>
-                  <h2 className="font-heading text-xl font-bold text-neutral-900">
-                    Edit Hospital
-                  </h2>
-                  <p className="text-sm text-neutral-500 mt-0.5">
-                    Update hospital information
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setEditingHospital(null)}
-                  aria-label="Close"
-                  className="w-9 h-9 rounded-xl bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-500 transition-colors"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-4 h-4"
-                    aria-hidden="true"
-                  >
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
+            {/* Sticky Header */}
+            <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-neutral-100 bg-surface-white">
+              <div>
+                <h2 className="font-heading text-lg font-semibold text-neutral-900">
+                  Edit Hospital
+                </h2>
+                <p className="text-xs text-neutral-500 mt-0.5">
+                  Update hospital details, device quota, and subscription validity.
+                </p>
               </div>
-
-              {editError && (
-                <ErrorMessage
-                  message={editError}
-                  type="error"
-                  onClose={() => setEditError(null)}
-                />
-              )}
-              {editSuccess && (
-                <ErrorMessage
-                  message={editSuccess}
-                  type="success"
-                  onClose={() => setEditSuccess(null)}
-                />
-              )}
-
-              <form
-                onSubmit={handleEditSubmit}
-                className="space-y-5 mt-4"
-                encType="multipart/form-data"
+              <button
+                type="button"
+                onClick={() => setEditingHospital(null)}
+                aria-label="Close"
+                className="w-8 h-8 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 flex items-center justify-center transition-colors duration-150 shrink-0"
               >
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1.5">
-                    Hospital Name
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.hospitalName}
-                    onChange={(e) =>
-                      setEditForm({
-                        ...editForm,
-                        hospitalName: e.target.value,
-                      })
-                    }
-                    className={inputClass(false)}
-                    required
-                  />
-                </div>
+                <X size={16} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </div>
 
+            <form
+              id="edit-hospital-form"
+              onSubmit={handleEditSubmit}
+              encType="multipart/form-data"
+              className="flex flex-col"
+            >
+              {/* Scrollable Body */}
+              <div className="px-6 py-5 space-y-5 max-h-[calc(100vh-12rem)] overflow-y-auto">
+                {editError && (
+                  <ErrorMessage
+                    message={editError}
+                    type="error"
+                    onClose={() => setEditError(null)}
+                  />
+                )}
+                {editSuccess && (
+                  <ErrorMessage
+                    message={editSuccess}
+                    type="success"
+                    onClose={() => setEditSuccess(null)}
+                  />
+                )}
+
+                {/* Identity & Contact */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-neutral-700 mb-1.5">
+                      Hospital Name
+                    </label>
+                    <input
+                      type="text"
+                      value={editForm.hospitalName}
+                      onChange={(e) =>
+                        setEditForm({
+                          ...editForm,
+                          hospitalName: e.target.value,
+                        })
+                      }
+                      className={inputClass(false)}
+                      required
+                    />
+                  </div>
+
                   <div>
-                    <label className="block text-sm font-medium text-neutral-700 mb-1.5">
+                    <label className="block text-xs font-medium text-neutral-700 mb-1.5">
                       Email
                     </label>
                     <input
@@ -1224,12 +1280,13 @@ export const HospitalsList: React.FC = () => {
                       required
                     />
                   </div>
+
                   <div>
-                    <label className="block text-sm font-medium text-neutral-700 mb-1.5">
+                    <label className="block text-xs font-medium text-neutral-700 mb-1.5">
                       Phone
                     </label>
                     <div className="flex">
-                      <span className="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-neutral-200 bg-surface-bg text-neutral-500 text-sm font-medium select-none">
+                      <span className="inline-flex items-center px-3 rounded-l-xl border border-r-0 border-neutral-200 bg-surface-bg text-neutral-500 text-xs font-mono tabular-nums select-none">
                         +91
                       </span>
                       <input
@@ -1244,7 +1301,7 @@ export const HospitalsList: React.FC = () => {
                               .slice(0, 10),
                           })
                         }
-                        className={`${inputClass(false)} rounded-l-none`}
+                        className={`${inputClass(false)} rounded-l-none font-mono tabular-nums`}
                         required
                         maxLength={10}
                       />
@@ -1252,87 +1309,65 @@ export const HospitalsList: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Logo & Mobile Device Limit */}
+                {/* Logo + Device Limit + Address */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
                   <div>
-                    <label className="block text-sm font-medium text-neutral-700 mb-2">
+                    <label className="block text-xs font-medium text-neutral-700 mb-1.5">
                       Hospital Logo
                     </label>
-                  {logoPreview ? (
-                    <div className="flex items-start gap-4">
-                      <div className="w-20 h-20 rounded-xl overflow-hidden ring-2 ring-primary-100 shadow-card bg-primary-50">
-                        <img
-                          src={logoPreview}
-                          alt="Logo Preview"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="flex-1">
-                        <p className="text-sm text-neutral-500 mb-2">
-                          {logoFile ? "New logo selected" : "Current logo"}
-                        </p>
-                        <label className="cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-primary-700 bg-primary-50 border border-primary-100 rounded-lg hover:bg-primary-100 transition-colors">
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="w-3.5 h-3.5"
-                            aria-hidden="true"
-                          >
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <polyline points="17 8 12 3 7 8" />
-                            <line x1="12" y1="3" x2="12" y2="15" />
-                          </svg>
-                          Change Logo
-                          <input
-                            type="file"
-                            onChange={handleLogoChange}
-                            accept="image/jpeg,image/png,image/gif,image/webp"
-                            className="hidden"
+                    {logoPreview ? (
+                      <div className="flex items-center gap-3.5 p-2.5 rounded-xl border border-neutral-200 bg-surface-bg/50">
+                        <div className="w-12 h-12 rounded-lg overflow-hidden border border-neutral-200 bg-surface-white shrink-0">
+                          <img
+                            src={logoPreview}
+                            alt="Logo Preview"
+                            className="w-full h-full object-cover"
                           />
-                        </label>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium text-neutral-700 truncate">
+                            {logoFile ? "New logo selected" : "Current logo"}
+                          </p>
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 mt-1 px-2.5 py-1 text-xs font-medium text-primary-700 bg-primary-50 border border-primary-100 rounded-lg hover:bg-primary-100 transition-colors">
+                            <Upload size={12} strokeWidth={1.75} aria-hidden="true" />
+                            <span>Change Logo</span>
+                            <input
+                              type="file"
+                              onChange={handleLogoChange}
+                              accept="image/jpeg,image/png,image/gif,image/webp"
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
-                    <label className="block border-2 border-dashed border-neutral-200 rounded-xl p-6 text-center hover:border-primary-300 hover:bg-primary-50/40 transition-colors cursor-pointer">
-                      <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="w-10 h-10 text-neutral-300 mx-auto mb-2"
-                        aria-hidden="true"
-                      >
-                        <rect x="3" y="3" width="18" height="18" rx="2" />
-                        <circle cx="8.5" cy="8.5" r="1.5" />
-                        <polyline points="21 15 16 10 5 21" />
-                      </svg>
-                      <span className="text-sm text-primary-700 hover:text-primary-800 font-semibold">
-                        Upload a logo
-                      </span>
-                      <p className="text-xs text-neutral-400 mt-1">
-                        PNG, JPG, GIF, WebP up to 2 MB
-                      </p>
-                      <input
-                        type="file"
-                        onChange={handleLogoChange}
-                        accept="image/jpeg,image/png,image/gif,image/webp"
-                        className="hidden"
-                      />
-                    </label>
-                  )}
+                    ) : (
+                      <label className="flex items-center gap-3 border border-dashed border-neutral-200 rounded-xl p-3 hover:border-primary-400 hover:bg-primary-50/40 transition-colors cursor-pointer">
+                        <div className="w-10 h-10 rounded-lg bg-primary-50 text-primary-600 flex items-center justify-center shrink-0">
+                          <ImagePlus size={18} strokeWidth={1.5} aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-primary-700">
+                            Upload a logo
+                          </p>
+                          <p className="text-[11px] text-neutral-500">
+                            PNG, JPG, GIF, WebP up to 2 MB
+                          </p>
+                        </div>
+                        <input
+                          type="file"
+                          onChange={handleLogoChange}
+                          accept="image/jpeg,image/png,image/gif,image/webp"
+                          className="hidden"
+                        />
+                      </label>
+                    )}
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-neutral-700 mb-1.5">
+                    <label className="block text-xs font-medium text-neutral-700 mb-1.5">
                       Mobile Device Limit{" "}
-                      <span className="text-neutral-400 font-normal text-xs">
-                        (1–50, blank = default 2)
+                      <span className="text-neutral-500 font-normal">
+                        (1–50, default 2)
                       </span>
                     </label>
                     <input
@@ -1347,31 +1382,162 @@ export const HospitalsList: React.FC = () => {
                           mobileSessionLimit: e.target.value,
                         })
                       }
-                      className={inputClass(false)}
+                      className={`${inputClass(false)} font-mono tabular-nums`}
                       placeholder="2"
                     />
-                    <p className="text-xs text-neutral-400 mt-1">
-                      Max concurrent Android logins. Exceeding this logs out the
-                      oldest device.
+                    <p className="text-[11px] text-neutral-500 mt-1">
+                      Exceeding logs out the oldest Android device.
                     </p>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-neutral-700 mb-1.5">
+                      Address
+                    </label>
+                    <input
+                      type="text"
+                      value={editForm.address}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, address: e.target.value })
+                      }
+                      placeholder="Street, city, state, PIN"
+                      className={inputClass(false)}
+                    />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 mb-1.5">
-                    Address
-                  </label>
-                  <textarea
-                    value={editForm.address}
-                    onChange={(e) =>
-                      setEditForm({ ...editForm, address: e.target.value })
-                    }
-                    rows={3}
-                    className={`${inputClass(false)} resize-none`}
-                  />
-                </div>
+                {/* Subscription & Validity (exempt for admin accounts) */}
+                {editingHospital.role === "admin" ? (
+                  <div className="bg-primary-50/60 border border-primary-100 rounded-xl px-4 py-3 text-xs text-primary-700">
+                    Administrator account — unlimited access with no subscription expiry.
+                  </div>
+                ) : (
+                <div className="bg-surface-bg/70 border border-primary-100 rounded-xl p-4 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-neutral-900">
+                      Subscription &amp; Validity
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: "+15 Days", days: 15 },
+                        { label: "+1 Month", months: 1 },
+                        { label: "+1 Year", years: 1 },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            const today = new Date();
+                            const current = editForm.subscriptionExpiresAt
+                              ? new Date(`${editForm.subscriptionExpiresAt}T00:00:00+05:30`)
+                              : today;
+                            const base = current > today ? current : today;
+                            if (preset.days) base.setDate(base.getDate() + preset.days);
+                            if (preset.months) base.setMonth(base.getMonth() + preset.months);
+                            if (preset.years) base.setFullYear(base.getFullYear() + preset.years);
+                            setEditForm({
+                              ...editForm,
+                              subscriptionExpiresAt: base.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
+                            });
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-medium rounded-lg bg-surface-white border border-neutral-200 text-primary-700 hover:bg-primary-50 active:scale-[0.98] transition-[background-color,transform] duration-150"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-                <label className="flex items-center gap-3 bg-surface-bg border border-neutral-200 rounded-xl px-4 py-3 cursor-pointer">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <span className="block text-xs font-medium text-neutral-700 mb-1">
+                        Plan Type
+                      </span>
+                      <div
+                        role="group"
+                        aria-label="Plan type"
+                        className="grid grid-cols-2 gap-1 p-1 bg-primary-50 rounded-xl border border-primary-100"
+                      >
+                        {(
+                          [
+                            { value: "subscription", label: "Plan" },
+                            { value: "trial", label: "Trial" },
+                          ] as const
+                        ).map((opt) => {
+                          const active = editForm.subscriptionType === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                setEditForm({
+                                  ...editForm,
+                                  subscriptionType: opt.value,
+                                })
+                              }
+                              className={`h-8 rounded-lg text-xs font-medium transition-[background-color,color,box-shadow] duration-150 ${
+                                active
+                                  ? "bg-surface-white text-primary-700 shadow-card"
+                                  : "text-neutral-500 hover:text-primary-700"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-700 mb-1">
+                        Expiry Date
+                      </label>
+                      <input
+                        type="date"
+                        value={editForm.subscriptionExpiresAt}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, subscriptionExpiresAt: e.target.value })
+                        }
+                        className={`${inputClass(false)} font-mono tabular-nums`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-700 mb-1">
+                        Grace Period End
+                      </label>
+                      <input
+                        type="date"
+                        value={editForm.gracePeriodEndsAt}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, gracePeriodEndsAt: e.target.value })
+                        }
+                        className={`${inputClass(false)} font-mono tabular-nums`}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-700 mb-1">
+                      Payment / Renewal Notes
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={500}
+                      placeholder="e.g., Bank transfer ref #12345 - 1 year renewal"
+                      value={editForm.subscriptionNotes}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, subscriptionNotes: e.target.value })
+                      }
+                      className={inputClass(false)}
+                    />
+                  </div>
+                </div>
+                )}
+              </div>
+
+              {/* Sticky Footer */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 bg-neutral-50/70 border-t border-neutral-100">
+                <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
                     id="isActive"
@@ -1379,39 +1545,42 @@ export const HospitalsList: React.FC = () => {
                     onChange={(e) =>
                       setEditForm({ ...editForm, isActive: e.target.checked })
                     }
-                    className="w-4 h-4 text-primary-600 border-neutral-300 rounded focus:ring-primary-500"
+                    className="w-4 h-4 text-primary-600 border-neutral-300 rounded focus:ring-2 focus:ring-primary-100"
                   />
-                  <span className="text-sm font-medium text-neutral-700">
-                    Hospital is Active
+                  <span className="text-xs font-medium text-neutral-700">
+                    Hospital account is active
                   </span>
                 </label>
 
-                <div className="flex gap-3 pt-2">
+                <div className="flex items-center gap-2.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => setEditingHospital(null)}
                     disabled={editLoading}
-                    className="flex-1 px-4 py-2.5 text-sm font-semibold text-neutral-700 bg-surface-bg border border-neutral-200 rounded-xl hover:bg-neutral-100 transition-colors disabled:opacity-50"
+                    className="h-9 px-4 text-xs font-medium text-neutral-700 bg-surface-white border border-neutral-200 rounded-full hover:bg-neutral-50 active:scale-[0.98] transition-[background-color,transform] duration-150 disabled:opacity-50"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={editLoading}
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-primary rounded-xl shadow-primary hover:shadow-card-hover transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="h-9 px-5 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-white bg-primary-600 hover:bg-primary-700 active:scale-[0.98] rounded-full transition-[background-color,transform,opacity] duration-150 disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {editLoading ? (
                       <>
                         <Spinner variant="heartbeat" size="sm" />
-                        Updating…
+                        <span>Updating…</span>
                       </>
                     ) : (
-                      "Update Hospital"
+                      <>
+                        <Check size={14} strokeWidth={2} aria-hidden="true" />
+                        <span>Update Hospital</span>
+                      </>
                     )}
                   </button>
                 </div>
-              </form>
-            </div>
+              </div>
+            </form>
           </ModalShell>
         )}
 
@@ -1671,7 +1840,7 @@ const ModalShell: React.FC<{
           className="fixed inset-0 bg-neutral-900/60 backdrop-blur-sm"
           onClick={onClose}
         />
-        <div className="flex min-h-full items-end justify-center p-4 sm:items-center sm:p-0">
+        <div className="flex min-h-full items-end justify-center p-4 sm:items-center sm:p-6">
           <div
             className={`relative w-full ${maxWidthClass} bg-surface-white rounded-2xl shadow-modal ring-1 ring-neutral-200 overflow-hidden animate-scale-in`}
             onClick={(e) => e.stopPropagation()}

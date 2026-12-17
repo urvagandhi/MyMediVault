@@ -31,6 +31,9 @@ class TokenManager(private val context: Context) {
         private const val BIOMETRIC_ENABLED = "biometric_enabled"
         private const val SESSION_TIMESTAMP = "session_timestamp"
         private const val LAST_BIOMETRIC_HOSPITAL_ID = "last_biometric_hospital_id"
+        private const val SUBSCRIPTION_EXPIRED = "subscription_expired"
+        private const val SUBSCRIPTION_STATUS = "subscription_status"
+        private const val SUBSCRIPTION_EXPIRES_AT = "subscription_expires_at"
     }
 
     private val prefs: SharedPreferences = createEncryptedPrefs()
@@ -135,6 +138,9 @@ class TokenManager(private val context: Context) {
             remove(HOSPITAL_NAME)
             remove(HOSPITAL_LOGO_URL)
             remove(SESSION_TIMESTAMP)
+            remove(SUBSCRIPTION_EXPIRED)
+            remove(SUBSCRIPTION_STATUS)
+            remove(SUBSCRIPTION_EXPIRES_AT)
             apply()
         }
     }
@@ -238,6 +244,19 @@ class TokenManager(private val context: Context) {
     suspend fun hasValidToken(): Boolean {
         return !prefs.getString(ACCESS_TOKEN, null).isNullOrEmpty()
     }
+
+    suspend fun saveSubscriptionState(isExpired: Boolean, status: String?, expiresAt: String?) {
+        prefs.edit().apply {
+            putBoolean(SUBSCRIPTION_EXPIRED, isExpired)
+            if (status != null) putString(SUBSCRIPTION_STATUS, status) else remove(SUBSCRIPTION_STATUS)
+            if (expiresAt != null) putString(SUBSCRIPTION_EXPIRES_AT, expiresAt) else remove(SUBSCRIPTION_EXPIRES_AT)
+            apply()
+        }
+    }
+
+    suspend fun isSubscriptionExpired(): Boolean = prefs.getBoolean(SUBSCRIPTION_EXPIRED, false)
+
+    suspend fun getSubscriptionStatus(): String? = prefs.getString(SUBSCRIPTION_STATUS, null)
 
 }
 
