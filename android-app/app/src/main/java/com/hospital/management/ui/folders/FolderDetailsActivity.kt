@@ -144,16 +144,35 @@ class FolderDetailsActivity : BaseActivity() {
 
         // FAB for scan document
         findViewById<View>(R.id.fabScan).setOnClickListener {
-            val intent = Intent(this, com.hospital.management.ui.scanner.ScannerActivity::class.java)
-            intent.putExtra("PATIENT_ID", patientId)
-            intent.putExtra("FOLDER_NAME", folderName)
-            intent.putExtra("PATIENT_NAME", patientName)
-            startActivity(intent)
+            lifecycleScope.launch {
+                if (withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }) {
+                    showSubscriptionExpiredDialog()
+                    return@launch
+                }
+                val intent = Intent(this@FolderDetailsActivity, com.hospital.management.ui.scanner.ScannerActivity::class.java)
+                intent.putExtra("PATIENT_ID", patientId)
+                intent.putExtra("FOLDER_NAME", folderName)
+                intent.putExtra("PATIENT_NAME", patientName)
+                startActivity(intent)
+            }
         }
 
         // FAB for download folder
         findViewById<View>(R.id.fabDownload).setOnClickListener {
-            showDownloadOptionsDialog()
+            lifecycleScope.launch {
+                if (withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }) {
+                    showSubscriptionExpiredDialog()
+                    return@launch
+                }
+                showDownloadOptionsDialog()
+            }
+        }
+
+        lifecycleScope.launch {
+            val expired = withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }
+            val alpha = if (expired) 0.55f else 1.0f
+            findViewById<View>(R.id.fabScan)?.alpha = alpha
+            findViewById<View>(R.id.fabDownload)?.alpha = alpha
         }
     }
 
@@ -739,6 +758,10 @@ class FolderDetailsActivity : BaseActivity() {
                     WorkInfo.State.FAILED -> {
                         val reason = workInfo.outputData.getString(DownloadWorker.KEY_ERROR_REASON) ?: ""
                         val detail = workInfo.outputData.getString(DownloadWorker.KEY_STATUS) ?: ""
+                        if (reason == DownloadWorker.ERROR_SUBSCRIPTION_EXPIRED) {
+                            showSubscriptionExpiredDialog(detail)
+                            return@observe
+                        }
                         val msg = when (reason) {
                             DownloadWorker.ERROR_AUTH_EXPIRED -> getString(R.string.download_err_auth)
                             DownloadWorker.ERROR_STORAGE_FULL -> getString(R.string.download_err_storage)
@@ -842,6 +865,10 @@ class FolderDetailsActivity : BaseActivity() {
                     WorkInfo.State.FAILED -> {
                         val reason = workInfo.outputData.getString(DownloadWorker.KEY_ERROR_REASON) ?: ""
                         val detail = workInfo.outputData.getString(DownloadWorker.KEY_STATUS) ?: ""
+                        if (reason == DownloadWorker.ERROR_SUBSCRIPTION_EXPIRED) {
+                            showSubscriptionExpiredDialog(detail)
+                            return@observe
+                        }
                         val msg = when (reason) {
                             DownloadWorker.ERROR_AUTH_EXPIRED -> getString(R.string.download_err_auth)
                             DownloadWorker.ERROR_STORAGE_FULL -> getString(R.string.download_err_storage)

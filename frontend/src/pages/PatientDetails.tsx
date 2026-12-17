@@ -6,10 +6,12 @@ import ZipDownloadModal from "../components/ZipDownloadModal";
 import ZipSizeModal from "../components/ZipSizeModal";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useDownload } from "../hooks/useDownload";
+import { useAuth } from "../hooks/useAuth";
 import api from "../services/api";
 import { getDownloadErrorContext, getReadableDownloadErrorMessage } from "../utils/downloadErrors";
 import { getFolderColor, getFolderIcon } from "../utils/folderVisuals";
 import { persistentLogger } from "../utils/persistentLogger";
+import { isHospitalReadOnly, openSubscriptionExpiredModal } from "../utils/subscription";
 
 interface FileItem {
   fileName: string;
@@ -60,6 +62,8 @@ const PatientDetails: React.FC = () => {
   const [syncing, setSyncing] = useState(false);
 
   const { startDownload, updateDownload, endDownload } = useDownload();
+  const { state: authState } = useAuth();
+  const isReadOnlySub = isHospitalReadOnly(authState.hospital);
 
   // ─────────────────────────────────────────────────────────────────────────
   // Edit Patient — intentionally mobile-only (CLAUDE.md §11: web is read-mostly
@@ -170,6 +174,10 @@ const PatientDetails: React.FC = () => {
   };
  
   const handleDownloadAllZip = () => {
+    if (isReadOnlySub) {
+      openSubscriptionExpiredModal(authState.hospital);
+      return;
+    }
     setZipDownloadModal(true);
   };
 
@@ -231,6 +239,10 @@ const PatientDetails: React.FC = () => {
   };
 
   const handleDownloadAllPdf = () => {
+    if (isReadOnlySub) {
+      openSubscriptionExpiredModal(authState.hospital);
+      return;
+    }
     setPdfModal(true);
   };
 
@@ -458,7 +470,8 @@ const PatientDetails: React.FC = () => {
                 type="button"
                 onClick={handleDownloadAllPdf}
                 disabled={pdfLoading || hasNoFiles}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 text-red-600 border border-red-100 hover:bg-red-100 hover:border-red-200 text-sm font-semibold shadow-card transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-50"
+                title={isReadOnlySub ? "Subscription expired — click for renewal details" : undefined}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 text-red-600 border border-red-100 hover:bg-red-100 hover:border-red-200 text-sm font-semibold shadow-card transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-50 ${isReadOnlySub ? "opacity-60" : ""}`}
               >
                 {pdfLoading ? (
                   <Spinner variant="scan" size="sm" />
@@ -485,7 +498,8 @@ const PatientDetails: React.FC = () => {
                 type="button"
                 onClick={handleDownloadAllZip}
                 disabled={zipLoading || hasNoFiles}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-primary text-white font-semibold text-sm shadow-primary hover:shadow-card-hover transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                title={isReadOnlySub ? "Subscription expired — click for renewal details" : undefined}
+                className={`inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-primary text-white font-semibold text-sm shadow-primary hover:shadow-card-hover transition-all disabled:opacity-40 disabled:cursor-not-allowed ${isReadOnlySub ? "opacity-60" : ""}`}
               >
                 {zipLoading ? (
                   <Spinner variant="scan" size="sm" />
@@ -716,9 +730,15 @@ const FolderDownloadBtn: React.FC<{
 }> = ({ patientId, folderName, patientName, type }) => {
   const [loading, setLoading] = useState(false);
   const { startDownload, updateDownload, endDownload } = useDownload();
+  const { state: authState } = useAuth();
+  const isReadOnlySub = isHospitalReadOnly(authState.hospital);
 
   const handleClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (isReadOnlySub) {
+      openSubscriptionExpiredModal(authState.hospital);
+      return;
+    }
     setLoading(true);
     const isPdf = type === "pdf";
     const taskId = startDownload({
@@ -767,10 +787,11 @@ const FolderDownloadBtn: React.FC<{
     <button
       onClick={handleClick}
       disabled={loading}
+      title={isReadOnlySub ? "Subscription expired — click for renewal details" : undefined}
       className={`flex-1 text-xs px-3 py-1.5 rounded-lg flex items-center justify-center gap-1 disabled:opacity-50 transition-colors font-medium ${isPdf
         ? "bg-red-50 text-red-600 hover:bg-red-100"
         : "bg-blue-50 text-blue-600 hover:bg-blue-100"
-        }`}
+        } ${isReadOnlySub ? "opacity-60" : ""}`}
     >
       {loading ? (
         <Spinner variant="scan" size="xs" />

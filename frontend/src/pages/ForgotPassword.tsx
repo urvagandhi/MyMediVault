@@ -1,28 +1,70 @@
 /**
  * Forgot Password — 3-step public flow
  *
- * Step 1 (identifier): user enters email or phone → /forgot-password/init
+ * Step 1 (identifier): user enters email or phone -> /forgot-password/init
  *                      always shows the "check your email" screen
- * Step 2 (otp):        user enters 6-digit code → /forgot-password/verify
- *                      → stashes PASSWORD_RESET temp token in sessionStorage
- * Step 3 (reset):      user sets new password → /forgot-password/reset
- *                      → sends them to /login on success
- *
- * All three steps live in a single route (/forgot-password) with internal
- * state transitions so the browser back button can abandon the flow cleanly.
+ * Step 2 (otp):        user enters 6-digit code -> /forgot-password/verify
+ *                      -> stashes PASSWORD_RESET temp token in sessionStorage
+ * Step 3 (reset):      user sets new password -> /forgot-password/reset
+ *                      -> sends them to /login on success
  */
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button } from "../components/Button";
-import { ErrorMessage } from "../components/ErrorMessage";
-import { LogoHeader } from "../components/LogoHeader";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Check,
+  Eye,
+  EyeOff,
+  Info,
+  Mail,
+  Phone,
+  User,
+  X,
+} from "lucide-react";
+import forgotBg1 from "../assets/auth/forgot-bg-1.jpg";
+import forgotBg2 from "../assets/auth/forgot-bg-2.jpg";
+import forgotBg3 from "../assets/auth/forgot-bg-3.jpg";
+import {
+  AuthPanelMessage,
+  AuthSplitLayout,
+  pickAuthPanelImage,
+  pickAuthPanelMessage,
+} from "../components/AuthSplitLayout";
 import { OtpInput } from "../components/OtpInput";
-import { TextInput } from "../components/TextInput";
+import Spinner from "../components/Spinner";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import authService from "../services/authService";
 
 type Step = "identifier" | "otp" | "reset" | "done";
+
+const SUPPORT_EMAIL = "urvagandhi24@gmail.com";
+
+const FORGOT_PASSWORD_IMAGES = [forgotBg1, forgotBg2, forgotBg3] as const;
+
+const FORGOT_PASSWORD_PANEL_MESSAGES: readonly AuthPanelMessage[] = [
+  {
+    headline: "Account recovery, protected by two-step verification",
+    description:
+      "Reset codes are delivered only to your registered hospital email and expire automatically to keep patient records secure.",
+  },
+  {
+    headline: "Reset your password without compromising clinical access",
+    description:
+      "Verify your identity with a one-time 6-digit code before setting a new password for your hospital account.",
+  },
+  {
+    headline: "Automatic session sign-out on every password reset",
+    description:
+      "Updating your password immediately signs out all other active devices to protect your hospital's records.",
+  },
+  {
+    headline: "Guided recovery for hospital administrators and staff",
+    description:
+      "Use your registered email or phone number to request a fresh verification code and restore access.",
+  },
+];
 
 const detectIdentifierType = (value: string): "email" | "phone" | "unknown" => {
   if (value.includes("@")) return "email";
@@ -61,6 +103,8 @@ export const ForgotPassword: React.FC = () => {
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -159,155 +203,342 @@ export const ForgotPassword: React.FC = () => {
     }
   };
 
+  const identifierType = useMemo(
+    () => (identifier ? detectIdentifierType(identifier) : null),
+    [identifier],
+  );
+
+  const panelMessage = useMemo(
+    () =>
+      pickAuthPanelMessage(
+        "mmv_forgot_pw_panel_idx",
+        FORGOT_PASSWORD_PANEL_MESSAGES,
+      ),
+    [],
+  );
+
+  const panelIllustration = useMemo(
+    () =>
+      pickAuthPanelImage(
+        "mmv_forgot_pw_img_idx",
+        FORGOT_PASSWORD_IMAGES,
+      ),
+    [],
+  );
+
+  const inputClass =
+    "w-full h-11 px-4 rounded-xl text-sm text-neutral-900 placeholder:text-neutral-400 bg-neutral-100/80 border border-transparent transition-[background-color,border-color,box-shadow] duration-150 focus:outline-none focus:bg-white focus:border-neutral-300 focus:ring-2 focus:ring-neutral-900/10";
+
+  const headingByStep: Record<Step, { title: string; subtitle: string }> = {
+    identifier: {
+      title: "Reset password",
+      subtitle: "Enter your registered email or phone number to receive a 6-digit reset code.",
+    },
+    otp: {
+      title: "Check your email",
+      subtitle: "Enter the 6-digit verification code sent to your registered email address.",
+    },
+    reset: {
+      title: "Set new password",
+      subtitle: "Choose a strong password. This will sign out all other active devices.",
+    },
+    done: {
+      title: "Password updated",
+      subtitle: "You can now sign in with your new password. All other sessions were signed out.",
+    },
+  };
+
+  const { title, subtitle } = headingByStep[step];
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-green-50 flex items-center justify-center px-4 py-6 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 sm:p-8 animate-fadeIn">
-        <LogoHeader subtitle="Reset Your Password" />
+    <AuthSplitLayout
+      panelHeadline={panelMessage.headline}
+      panelDescription={panelMessage.description}
+      panelIllustration={panelIllustration}
+      onLogoClick={() => navigate("/login")}
+    >
+      <div className="text-center mb-7">
+        <h1 className="font-heading text-2xl sm:text-[28px] font-semibold tracking-tight text-neutral-900">
+          {title}
+        </h1>
+        <p className="text-xs sm:text-sm text-neutral-500 mt-2 leading-relaxed">
+          {subtitle}
+        </p>
+      </div>
 
-        {error && <ErrorMessage message={error} type="error" onClose={() => setError(null)} />}
-        {info && !error && (
-          <div className="mt-4 bg-blue-50 border border-blue-200 text-blue-800 text-sm rounded-lg p-3">
-            {info}
+      {error && (
+        <div
+          role="alert"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-danger/25 bg-danger/5 px-3.5 py-2.5 text-xs text-danger"
+        >
+          <AlertCircle
+            size={16}
+            strokeWidth={1.75}
+            className="shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
+          <span className="flex-1 leading-relaxed">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Dismiss error"
+            className="text-danger/70 hover:text-danger transition-colors shrink-0"
+          >
+            <X size={14} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {info && !error && (
+        <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+          <Info
+            size={16}
+            strokeWidth={1.75}
+            className="text-emerald-700 shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
+          <span className="leading-relaxed">{info}</span>
+        </div>
+      )}
+
+      {/* ── Step 1: Identifier ──────────────────────────────────── */}
+      {step === "identifier" && (
+        <form onSubmit={submitIdentifier} className="space-y-4" noValidate>
+          <div>
+            <label htmlFor="reset-identifier" className="sr-only">
+              Email or phone number
+            </label>
+            <div className="relative">
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 transition-colors duration-150 ${
+                  identifierType === "email" || identifierType === "phone"
+                    ? "text-emerald-700"
+                    : "text-neutral-400"
+                }`}
+              >
+                {identifierType === "email" ? (
+                  <Mail size={16} strokeWidth={1.75} />
+                ) : identifierType === "phone" ? (
+                  <Phone size={16} strokeWidth={1.75} />
+                ) : (
+                  <User size={16} strokeWidth={1.5} />
+                )}
+              </span>
+              <input
+                id="reset-identifier"
+                type="text"
+                inputMode="email"
+                autoComplete="username"
+                autoFocus
+                required
+                placeholder="Email or phone number"
+                value={identifier}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  setError(null);
+                }}
+                className={`${inputClass} pl-10`}
+              />
+            </div>
           </div>
-        )}
 
-        {/* ── Step 1 ─────────────────────────────────────────────── */}
-        {step === "identifier" && (
-          <form onSubmit={submitIdentifier} className="space-y-5 mt-6">
-            <p className="text-sm text-gray-600">
-              Enter your registered email or phone number. We'll email you a 6-digit reset code.
-            </p>
-            <TextInput
-              label="Email or Phone"
-              type="text"
-              placeholder="admin@hospital.com  or  +91..."
-              value={identifier}
-              onChange={setIdentifier}
-              autoFocus
-              required
-            />
-            <Button
-              label={loading ? "Sending..." : "Send Reset Code"}
-              type="submit"
-              variant="primary"
-              size="lg"
-              fullWidth
-              disabled={loading}
-              loading={loading}
-            />
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full h-11 bg-neutral-900 hover:bg-neutral-800 active:scale-[0.99] text-white rounded-xl text-sm font-medium transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <>
+                <Spinner variant="heartbeat" size="sm" />
+                <span>Sending…</span>
+              </>
+            ) : (
+              <span>Send reset code</span>
+            )}
+          </button>
+
+          <div className="pt-1 text-center">
             <button
               type="button"
               onClick={() => navigate("/login")}
-              className="w-full text-sm text-gray-500 hover:text-blue-600 underline underline-offset-2"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500 hover:text-neutral-900 transition-colors duration-150"
             >
-              Back to login
+              <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span>Back to sign in</span>
             </button>
-          </form>
-        )}
+          </div>
+        </form>
+      )}
 
-        {/* ── Step 2 ─────────────────────────────────────────────── */}
-        {step === "otp" && (
-          <div className="space-y-5 mt-6">
-            <p className="text-sm text-gray-600">
-              Enter the 6-digit reset code we just emailed you.
-            </p>
-            <OtpInput length={6} value={otp} onChange={setOtp} disabled={loading} />
-            <Button
-              label={loading ? "Verifying..." : "Verify Code"}
+      {/* ── Step 2: OTP ─────────────────────────────────────────── */}
+      {step === "otp" && (
+        <div className="space-y-5">
+          <OtpInput length={6} value={otp} onChange={setOtp} disabled={loading} />
+
+          <button
+            type="button"
+            onClick={() => void submitOtp(otp)}
+            disabled={loading || otp.length !== 6}
+            className="w-full h-11 bg-neutral-900 hover:bg-neutral-800 active:scale-[0.99] text-white rounded-xl text-sm font-medium transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <>
+                <Spinner variant="heartbeat" size="sm" />
+                <span>Verifying…</span>
+              </>
+            ) : (
+              <span>Verify code</span>
+            )}
+          </button>
+
+          <div className="flex items-center justify-between text-xs pt-1">
+            <button
               type="button"
-              variant="primary"
-              size="lg"
-              fullWidth
-              onClick={() => void submitOtp(otp)}
-              disabled={loading || otp.length !== 6}
-              loading={loading}
-            />
-            <div className="flex items-center justify-between text-sm">
-              <button
-                type="button"
-                onClick={() => {
-                  setStep("identifier");
-                  setOtp("");
+              onClick={() => {
+                setStep("identifier");
+                setOtp("");
+                setError(null);
+                setInfo(null);
+              }}
+              className="inline-flex items-center gap-1 text-neutral-500 hover:text-neutral-900 transition-colors duration-150"
+            >
+              <ArrowLeft size={13} strokeWidth={1.5} aria-hidden="true" />
+              <span>Change email or phone</span>
+            </button>
+            <button
+              type="button"
+              onClick={resendOtp}
+              disabled={resendIn > 0 || loading}
+              className="font-medium text-emerald-700 hover:text-emerald-800 hover:underline disabled:text-neutral-400 disabled:no-underline font-mono tabular-nums"
+            >
+              {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Step 3: Set New Password ────────────────────────────── */}
+      {step === "reset" && (
+        <form onSubmit={submitReset} className="space-y-3.5" noValidate>
+          <div>
+            <label htmlFor="new-password" className="sr-only">
+              New password
+            </label>
+            <div className="relative">
+              <input
+                id="new-password"
+                type={showNewPassword ? "text" : "password"}
+                autoComplete="new-password"
+                autoFocus
+                required
+                placeholder="New password"
+                value={newPassword}
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
                   setError(null);
-                  setInfo(null);
                 }}
-                className="text-gray-500 hover:text-blue-600 underline underline-offset-2"
-              >
-                ← Change identifier
-              </button>
+                className={`${inputClass} pr-11`}
+              />
               <button
                 type="button"
-                onClick={resendOtp}
-                disabled={resendIn > 0 || loading}
-                className="text-blue-600 hover:text-blue-800 underline underline-offset-2 disabled:text-gray-400 disabled:no-underline"
+                onClick={() => setShowNewPassword((s) => !s)}
+                aria-label={showNewPassword ? "Hide password" : "Show password"}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-neutral-400 hover:text-neutral-700 rounded-lg transition-colors duration-150"
               >
-                {resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}
+                {showNewPassword ? (
+                  <EyeOff size={16} strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
-        )}
 
-        {/* ── Step 3 ─────────────────────────────────────────────── */}
-        {step === "reset" && (
-          <form onSubmit={submitReset} className="space-y-5 mt-6">
-            <p className="text-sm text-gray-600">
-              Choose a new password. This will sign out all other devices.
-            </p>
-            <TextInput
-              label="New Password"
-              type="password"
-              value={newPassword}
-              onChange={setNewPassword}
-              autoFocus
-              required
-            />
-            <TextInput
-              label="Confirm Password"
-              type="password"
-              value={confirm}
-              onChange={setConfirm}
-              required
-            />
-            <ul className="text-xs text-gray-500 space-y-1 pl-5 list-disc">
-              <li>At least 8 characters</li>
-              <li>Uppercase + lowercase letters</li>
-              <li>At least one number and one special character</li>
-            </ul>
-            <Button
-              label={loading ? "Resetting..." : "Reset Password"}
-              type="submit"
-              variant="primary"
-              size="lg"
-              fullWidth
-              disabled={loading}
-              loading={loading}
-            />
-          </form>
-        )}
-
-        {/* ── Done ───────────────────────────────────────────────── */}
-        {step === "done" && (
-          <div className="space-y-5 mt-6 text-center">
-            <div className="mx-auto w-14 h-14 rounded-full bg-green-100 flex items-center justify-center">
-              <svg className="w-7 h-7 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
+          <div>
+            <label htmlFor="confirm-password" className="sr-only">
+              Confirm password
+            </label>
+            <div className="relative">
+              <input
+                id="confirm-password"
+                type={showConfirmPassword ? "text" : "password"}
+                autoComplete="new-password"
+                required
+                placeholder="Confirm password"
+                value={confirm}
+                onChange={(e) => {
+                  setConfirm(e.target.value);
+                  setError(null);
+                }}
+                className={`${inputClass} pr-11`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((s) => !s)}
+                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-neutral-400 hover:text-neutral-700 rounded-lg transition-colors duration-150"
+              >
+                {showConfirmPassword ? (
+                  <EyeOff size={16} strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <Eye size={16} strokeWidth={1.5} aria-hidden="true" />
+                )}
+              </button>
             </div>
-            <h3 className="text-lg font-semibold text-gray-800">Password reset successful</h3>
-            <p className="text-sm text-gray-600">
-              You can now sign in with your new password. All other sessions have been signed out.
-            </p>
-            <Button
-              label="Go to Login"
-              variant="primary"
-              size="lg"
-              fullWidth
-              onClick={() => navigate("/login", { replace: true })}
-            />
           </div>
-        )}
+
+          <ul className="text-xs text-neutral-500 space-y-1 pl-4 list-disc py-1">
+            <li>At least 8 characters</li>
+            <li>Uppercase and lowercase letters</li>
+            <li>At least one number and one special character</li>
+          </ul>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full h-11 bg-neutral-900 hover:bg-neutral-800 active:scale-[0.99] text-white rounded-xl text-sm font-medium transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2"
+          >
+            {loading ? (
+              <>
+                <Spinner variant="heartbeat" size="sm" />
+                <span>Resetting…</span>
+              </>
+            ) : (
+              <span>Reset password</span>
+            )}
+          </button>
+        </form>
+      )}
+
+      {/* ── Step 4: Done ────────────────────────────────────────── */}
+      {step === "done" && (
+        <div className="space-y-5 text-center">
+          <div className="mx-auto w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <Check size={22} strokeWidth={2} aria-hidden="true" />
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/login", { replace: true })}
+            className="w-full h-11 bg-neutral-900 hover:bg-neutral-800 active:scale-[0.99] text-white rounded-xl text-sm font-medium transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] inline-flex items-center justify-center"
+          >
+            Go to sign in
+          </button>
+        </div>
+      )}
+
+      <div className="mt-8 text-center text-xs text-neutral-500">
+        <p>Need help recovering your account?</p>
+        <a
+          href={`mailto:${SUPPORT_EMAIL}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-emerald-700 hover:text-emerald-800 hover:underline mt-0.5 inline-block"
+        >
+          {SUPPORT_EMAIL}
+        </a>
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 };
 

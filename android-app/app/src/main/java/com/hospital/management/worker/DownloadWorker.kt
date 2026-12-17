@@ -58,7 +58,7 @@ class DownloadWorker(
         private const val POLL_MAX_WAIT_MS = 10L * 60 * 1000 // 10 min ceiling for Cloud Run prep
 
         /** Tag every download WorkRequest with this so logout can cancel them in bulk. */
-        const val TAG_DOWNLOAD = "hms_download"
+        const val TAG_DOWNLOAD = "mymedivault_download"
 
         // Input keys
         const val KEY_DOWNLOAD_URL = "download_url"
@@ -121,6 +121,7 @@ class DownloadWorker(
         const val ERROR_NETWORK = "NETWORK"
         const val ERROR_STORAGE_FULL = "STORAGE_FULL"
         const val ERROR_AUTH_EXPIRED = "AUTH_EXPIRED"
+        const val ERROR_SUBSCRIPTION_EXPIRED = "SUBSCRIPTION_EXPIRED"
         const val ERROR_SERVER = "SERVER_ERROR"
         const val ERROR_CANCELLED = "CANCELLED"
         // 503 from backend's compression endpoint — sidecar at capacity, retryable.
@@ -321,11 +322,15 @@ class DownloadWorker(
                 val responseCode = conn.responseCode
                 when (responseCode) {
                     in 200..206 -> { /* OK */ }
-                    401, 403 -> return@withContext failWith(
-                        ERROR_AUTH_EXPIRED,
-                        DownloadErrorMapper.resolveHttpErrorMessage(responseCode, readErrorBody(conn)),
-                        fileName
-                    )
+                    401, 403 -> {
+                        val errBody = readErrorBody(conn)
+                        val isSubExpired = responseCode == 403 && errBody?.contains("SUBSCRIPTION_EXPIRED") == true
+                        return@withContext failWith(
+                            if (isSubExpired) ERROR_SUBSCRIPTION_EXPIRED else ERROR_AUTH_EXPIRED,
+                            DownloadErrorMapper.resolveHttpErrorMessage(responseCode, errBody),
+                            fileName
+                        )
+                    }
                     in 400..499 -> return@withContext failWith(
                         ERROR_SERVER,
                         DownloadErrorMapper.resolveHttpErrorMessage(responseCode, readErrorBody(conn)),

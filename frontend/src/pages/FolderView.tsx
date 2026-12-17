@@ -4,11 +4,13 @@ import DocumentViewer from "../components/DocumentViewer";
 import Spinner from "../components/Spinner";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useDownload } from "../hooks/useDownload";
+import { useAuth } from "../hooks/useAuth";
 import api from "../services/api";
 import { buildThumbnailUrl, isImageMime } from "../utils/cloudinary";
 import { getReadableDownloadErrorMessage } from "../utils/downloadErrors";
 import { getFolderColor, getFolderIcon } from "../utils/folderVisuals";
 import { persistentLogger } from "../utils/persistentLogger";
+import { isHospitalReadOnly, openSubscriptionExpiredModal } from "../utils/subscription";
 
 interface File {
   fileName: string;
@@ -59,6 +61,8 @@ const FolderView: React.FC = () => {
   const [zipLoading, setZipLoading] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const { startDownload, updateDownload, endDownload } = useDownload();
+  const { state: authState } = useAuth();
+  const isReadOnlySub = isHospitalReadOnly(authState.hospital);
   const [thumbFailed, setThumbFailed] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
@@ -129,6 +133,10 @@ const FolderView: React.FC = () => {
   };
 
   const handleDownloadPdf = async () => {
+    if (isReadOnlySub) {
+      openSubscriptionExpiredModal(authState.hospital);
+      return;
+    }
     setPdfLoading(true);
     const taskId = startDownload({ status: "preparing", message: "Merging and compressing folder...", targetSizeMb: 5 });
     let failed = false;
@@ -155,6 +163,10 @@ const FolderView: React.FC = () => {
   };
 
   const handleDownloadZip = async () => {
+    if (isReadOnlySub) {
+      openSubscriptionExpiredModal(authState.hospital);
+      return;
+    }
     setZipLoading(true);
     try {
       const response = await api.getBlob(`/patients/${patientId}/folders/${encodeURIComponent(folderName!)}/download/zip`);
@@ -478,7 +490,8 @@ const FolderView: React.FC = () => {
                 type="button"
                 onClick={handleDownloadPdf}
                 disabled={pdfLoading || folder.files.length === 0}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 text-red-600 border border-red-100 hover:bg-red-100 hover:border-red-200 text-sm font-semibold shadow-card transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-50"
+                title={isReadOnlySub ? "Subscription expired — click for renewal details" : undefined}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-50 text-red-600 border border-red-100 hover:bg-red-100 hover:border-red-200 text-sm font-semibold shadow-card transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-50 ${isReadOnlySub ? "opacity-60" : ""}`}
               >
                 {pdfLoading ? (
                   <Spinner variant="scan" size="sm" />
@@ -505,7 +518,8 @@ const FolderView: React.FC = () => {
                 type="button"
                 onClick={handleDownloadZip}
                 disabled={zipLoading || folder.files.length === 0}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-primary text-white font-semibold text-sm shadow-primary hover:shadow-card-hover transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                title={isReadOnlySub ? "Subscription expired — click for renewal details" : undefined}
+                className={`inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-primary text-white font-semibold text-sm shadow-primary hover:shadow-card-hover transition-all disabled:opacity-40 disabled:cursor-not-allowed ${isReadOnlySub ? "opacity-60" : ""}`}
               >
                 {zipLoading ? (
                   <Spinner variant="scan" size="sm" />

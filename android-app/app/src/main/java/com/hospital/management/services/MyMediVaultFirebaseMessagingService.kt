@@ -24,10 +24,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class HmsFirebaseMessagingService : FirebaseMessagingService() {
+class MyMediVaultFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
-        private const val TAG = "HmsFirebaseMsgService"
+        private const val TAG = "MyMediVaultFcmService"
         private const val CHANNEL_ID = "hospital_notifications"
         private const val CHANNEL_NAME = "Hospital Notifications"
         private const val PENDING_FCM_TOKEN_KEY = "pending_fcm_token"

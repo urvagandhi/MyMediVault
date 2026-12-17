@@ -49,14 +49,17 @@ open class BaseActivity : AppCompatActivity() {
 
     private var sessionRevokedReceiver: BroadcastReceiver? = null
     private var authCodeRequiredReceiver: BroadcastReceiver? = null
+    private var subscriptionExpiredReceiver: BroadcastReceiver? = null
 
     // Process-wide guard: we only want ONE reverify dialog visible at any
     // time, even if multiple concurrent 401s all fire the broadcast.
     companion object {
         @Volatile private var reverifyDialogShowing = false
+        @Volatile private var subscriptionDialogShowing = false
     }
 
     private var offlineSnackbar: Snackbar? = null
+    private var subscriptionBannerSnackbar: Snackbar? = null
     private var networkObserverStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +113,18 @@ open class BaseActivity : AppCompatActivity() {
             registerReceiver(
                 authCodeRequiredReceiver,
                 IntentFilter(AuthInterceptor.ACTION_AUTH_CODE_REQUIRED),
+                Context.RECEIVER_NOT_EXPORTED
+            )
+
+            subscriptionExpiredReceiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    val msg = intent?.getStringExtra(AuthInterceptor.EXTRA_SUBSCRIPTION_MESSAGE)
+                    runOnUiThread { showSubscriptionExpiredDialog(msg) }
+                }
+            }
+            registerReceiver(
+                subscriptionExpiredReceiver,
+                IntentFilter(AuthInterceptor.ACTION_SUBSCRIPTION_EXPIRED),
                 Context.RECEIVER_NOT_EXPORTED
             )
         }
@@ -169,6 +184,67 @@ open class BaseActivity : AppCompatActivity() {
         authCodeRequiredReceiver?.let {
             try { unregisterReceiver(it) } catch (_: Exception) {}
         }
+        subscriptionExpiredReceiver?.let {
+            try { unregisterReceiver(it) } catch (_: Exception) {}
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isAuthScreen) {
+            refreshSubscriptionBanner()
+        }
+    }
+
+    protected fun refreshSubscriptionBanner() {
+        lifecycleScope.launch {
+            val tm = com.hospital.management.data.local.TokenManager(this@BaseActivity)
+            val isExpired = withContext(Dispatchers.IO) { tm.isSubscriptionExpired() }
+            val status = withContext(Dispatchers.IO) { tm.getSubscriptionStatus() }
+            val anchor = findViewById<View>(android.R.id.content) ?: return@launch
+            if (offlineSnackbar?.isShown == true) return@launch
+
+            when {
+                isExpired || status == "expired" -> {
+                    val text = "Subscription expired — Read-only mode (uploads & downloads paused)"
+                    if (subscriptionBannerSnackbar == null || subscriptionBannerSnackbar?.isShown == false) {
+                        subscriptionBannerSnackbar = Snackbar.make(anchor, text, Snackbar.LENGTH_INDEFINITE).apply {
+                            setAction("Details") { showSubscriptionExpiredDialog() }
+                            show()
+                        }
+                    }
+                }
+                status == "grace_period" -> {
+                    val text = "Subscription in grace period — please contact your administrator to renew"
+                    if (subscriptionBannerSnackbar == null || subscriptionBannerSnackbar?.isShown == false) {
+                        subscriptionBannerSnackbar = Snackbar.make(anchor, text, Snackbar.LENGTH_LONG).apply {
+                            setAction("Details") { showSubscriptionExpiredDialog("Your hospital subscription is in a grace period. Please contact your administrator to renew before uploads and downloads are paused.") }
+                            show()
+                        }
+                    }
+                }
+                else -> {
+                    subscriptionBannerSnackbar?.dismiss()
+                    subscriptionBannerSnackbar = null
+                }
+            }
+        }
+    }
+
+    protected fun showSubscriptionExpiredDialog(customMessage: String? = null) {
+        if (subscriptionDialogShowing) return
+        if (isFinishing || isDestroyed) return
+        subscriptionDialogShowing = true
+
+        val message = customMessage?.takeIf { it.isNotBlank() }
+            ?: "Your hospital subscription has expired. You can still view existing patient records, while adding patients, uploading files, and downloading exports are disabled until renewal. Please contact your administrator."
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Subscription Expired")
+            .setMessage(message)
+            .setPositiveButton("OK") { d, _ -> d.dismiss() }
+            .setOnDismissListener { subscriptionDialogShowing = false }
+            .show()
     }
 
     /**

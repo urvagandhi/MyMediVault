@@ -48,6 +48,8 @@ const auditLogSchema = new mongoose.Schema(
         "HOSPITAL_REGISTRATION_VERIFIED",
         "HOSPITAL_UPDATED",
         "HOSPITAL_RESEND_WELCOME",
+        "SUBSCRIPTION_UPDATED",
+        "SUBSCRIPTION_EXPIRED_NOTICE",
         // Background / data
         "AUTO_DELETE",
         "ORPHAN_CLEANUP",

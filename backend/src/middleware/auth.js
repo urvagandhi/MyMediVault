@@ -217,6 +217,19 @@ export const attachHospitalData = async (req, res, next) => {
       });
     }
 
+    const { getSubscriptionExpiryMode, resolveSubscriptionState } = await import("../utils/subscription.js");
+    if (getSubscriptionExpiryMode() === "lockout") {
+      const subState = resolveSubscriptionState(hospital);
+      if (subState.isExpired) {
+        return res.status(403).json({
+          success: false,
+          errorCode: "SUBSCRIPTION_EXPIRED",
+          message: "Your hospital subscription has expired. Please contact your administrator to renew.",
+          subscriptionExpiresAt: subState.expiresAt,
+        });
+      }
+    }
+
     req.hospital = hospital;
     next();
   } catch (error) {

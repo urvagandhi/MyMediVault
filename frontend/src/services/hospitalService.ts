@@ -36,6 +36,15 @@ export interface Hospital {
     zipCode?: string;
     isActive: boolean;
     mobileSessionLimit?: number | null;
+    subscriptionType?: "trial" | "subscription";
+    subscriptionStartsAt?: string | null;
+    subscriptionExpiresAt?: string | null;
+    gracePeriodEndsAt?: string | null;
+    subscriptionNotes?: string;
+    subscriptionStatus?: "active" | "trialing" | "grace_period" | "expired";
+    daysRemaining?: number | null;
+    isSubscriptionExpired?: boolean;
+    inGracePeriod?: boolean;
     createdAt: string;
     updatedAt: string;
 }

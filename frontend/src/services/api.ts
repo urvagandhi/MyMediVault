@@ -129,6 +129,14 @@ class ApiService {
           error.message = serverMessage || fallback;
         }
 
+        // Handle 403 SUBSCRIPTION_EXPIRED — keep session active (read-only), notify UI
+        if (error.response?.status === 403) {
+          const responseData = error.response?.data as { errorCode?: string; message?: string; subscriptionExpiresAt?: string } | undefined;
+          if (responseData?.errorCode === "SUBSCRIPTION_EXPIRED") {
+            window.dispatchEvent(new CustomEvent("subscription-expired", { detail: responseData }));
+          }
+        }
+
         // Handle 401 Unauthorized
         if (error.response?.status === 401 && originalRequest && !originalRequest.url?.includes("/auth/login")) {
           // Account disabled by admin — skip refresh, force logout immediately
