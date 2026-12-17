@@ -81,6 +81,23 @@ const getIdentifierError = (value: string): string | null => {
   return null;
 };
 
+const RULES = [
+  { key: "length", label: "At least 8 characters", test: (p: string) => p.length >= 8 },
+  { key: "upper", label: "One uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
+  { key: "lower", label: "One lowercase letter", test: (p: string) => /[a-z]/.test(p) },
+  { key: "number", label: "One number", test: (p: string) => /[0-9]/.test(p) },
+  { key: "special", label: "One special character", test: (p: string) => /[\W_]/.test(p) },
+] as const;
+
+const STRENGTH_LABELS = [
+  { label: "Too weak", tone: "text-danger" },
+  { label: "Weak", tone: "text-danger" },
+  { label: "Fair", tone: "text-warning" },
+  { label: "Good", tone: "text-primary-700" },
+  { label: "Strong", tone: "text-emerald-700" },
+  { label: "Very strong", tone: "text-emerald-700" },
+] as const;
+
 /** Same ruleset as the backend (/forgot-password/reset) so we fail early. */
 const validatePasswordPolicy = (pw: string): string | null => {
   if (pw.length < 8) return "Password must be at least 8 characters";
@@ -221,6 +238,15 @@ export const ForgotPassword: React.FC = () => {
       ),
     [],
   );
+
+  const ruleState = useMemo(
+    () => RULES.map((r) => ({ ...r, ok: newPassword ? r.test(newPassword) : false })),
+    [newPassword],
+  );
+  const satisfiedCount = ruleState.filter((r) => r.ok).length;
+  const confirmMatches = confirm.length > 0 && newPassword === confirm;
+  const confirmMismatch = confirm.length > 0 && newPassword !== confirm;
+  const strengthIdx = Math.min(satisfiedCount, STRENGTH_LABELS.length - 1);
 
   const inputClass =
     "w-full h-11 px-4 rounded-xl text-sm text-neutral-900 placeholder:text-neutral-400 bg-neutral-100/80 border border-transparent transition-[background-color,border-color,box-shadow] duration-150 focus:outline-none focus:bg-white focus:border-neutral-300 focus:ring-2 focus:ring-neutral-900/10";
@@ -416,7 +442,7 @@ export const ForgotPassword: React.FC = () => {
 
       {/* ── Step 3: Set New Password ────────────────────────────── */}
       {step === "reset" && (
-        <form onSubmit={submitReset} className="space-y-3.5" noValidate>
+        <form onSubmit={submitReset} className="space-y-4" noValidate>
           <div>
             <label htmlFor="new-password" className="sr-only">
               New password
@@ -434,7 +460,7 @@ export const ForgotPassword: React.FC = () => {
                   setNewPassword(e.target.value);
                   setError(null);
                 }}
-                className={`${inputClass} pr-11`}
+                className={`${inputClass} pr-11 font-mono tracking-wide`}
               />
               <button
                 type="button"
@@ -467,7 +493,7 @@ export const ForgotPassword: React.FC = () => {
                   setConfirm(e.target.value);
                   setError(null);
                 }}
-                className={`${inputClass} pr-11`}
+                className={`${inputClass} pr-11 font-mono tracking-wide`}
               />
               <button
                 type="button"
@@ -482,18 +508,79 @@ export const ForgotPassword: React.FC = () => {
                 )}
               </button>
             </div>
+            {confirmMismatch && (
+              <p className="text-xs text-danger flex items-center gap-1.5 mt-1.5 px-1">
+                <AlertCircle size={13} strokeWidth={1.75} aria-hidden="true" />
+                <span>Passwords do not match.</span>
+              </p>
+            )}
+            {confirmMatches && (
+              <p className="text-xs text-emerald-700 flex items-center gap-1.5 mt-1.5 px-1">
+                <Check size={13} strokeWidth={2} aria-hidden="true" />
+                <span>Passwords match.</span>
+              </p>
+            )}
           </div>
 
-          <ul className="text-xs text-neutral-500 space-y-1 pl-4 list-disc py-1">
-            <li>At least 8 characters</li>
-            <li>Uppercase and lowercase letters</li>
-            <li>At least one number and one special character</li>
-          </ul>
+          {/* Live Password Requirements + Strength Meter */}
+          <div className="bg-neutral-50 border border-neutral-200/80 rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-neutral-700">
+                Password requirements
+              </span>
+              <span className={`font-semibold ${STRENGTH_LABELS[strengthIdx].tone}`}>
+                {newPassword ? STRENGTH_LABELS[strengthIdx].label : "—"}
+              </span>
+            </div>
+
+            <div className="flex gap-1 h-1.5 w-full">
+              {[0, 1, 2, 3, 4].map((i) => {
+                const active = i < satisfiedCount;
+                let color = "bg-neutral-200";
+                if (active) {
+                  if (satisfiedCount <= 1) color = "bg-danger";
+                  else if (satisfiedCount === 2) color = "bg-warning";
+                  else if (satisfiedCount === 3) color = "bg-primary-400";
+                  else if (satisfiedCount === 4) color = "bg-primary-500";
+                  else color = "bg-emerald-500";
+                }
+                return (
+                  <div
+                    key={i}
+                    className={`h-full flex-1 rounded-full transition-colors duration-200 ${color}`}
+                  />
+                );
+              })}
+            </div>
+
+            <ul className="space-y-2 text-xs pt-0.5">
+              {ruleState.map((r) => (
+                <li
+                  key={r.key}
+                  className={`flex items-center gap-2 transition-colors duration-150 ${
+                    r.ok ? "text-emerald-700 font-medium" : "text-neutral-500"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-4 h-4 rounded-full flex items-center justify-center transition-[background-color,transform] duration-200 ${
+                      r.ok
+                        ? "bg-emerald-100 text-emerald-700 scale-100"
+                        : "bg-white border border-neutral-200 text-neutral-400 scale-95"
+                    }`}
+                  >
+                    <Check size={10} strokeWidth={2.5} />
+                  </span>
+                  <span>{r.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full h-11 bg-neutral-900 hover:bg-neutral-800 active:scale-[0.99] text-white rounded-xl text-sm font-medium transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:opacity-60 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2"
+            disabled={loading || satisfiedCount < RULES.length || !confirmMatches}
+            className="w-full h-11 bg-neutral-900 hover:bg-neutral-800 active:scale-[0.99] text-white rounded-xl text-sm font-medium transition-[background-color,transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2"
           >
             {loading ? (
               <>
