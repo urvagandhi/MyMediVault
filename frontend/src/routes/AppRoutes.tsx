@@ -15,11 +15,10 @@ import LandingPage from "../pages/LandingPage";
 import Login from "../pages/Login";
 import NotFound from "../pages/NotFound";
 import NotificationSettings from "../pages/NotificationSettings";
-import Password from "../pages/Password";
 import PatientDetails from "../pages/PatientDetails";
 import Privacy from "../pages/Privacy";
 import Profile from "../pages/Profile";
-import Sessions from "../pages/Sessions";
+import Security from "../pages/Security";
 import Terms from "../pages/Terms";
 import VerifyAuthCode from "../pages/VerifyAuthCode";
 
@@ -100,10 +99,9 @@ export const AppRoutes: React.FC = () => {
             </AdminRoute>
           }
         />
-        <Route path="/password" element={<Password />} />
-        <Route path="/sessions" element={<Sessions />} />
-        {/* Back-compat: old /security link now lands on sessions */}
-        <Route path="/security" element={<Navigate to="/sessions" replace />} />
+        <Route path="/password" element={<Security defaultTab="password" />} />
+        <Route path="/sessions" element={<Security defaultTab="sessions" />} />
+        <Route path="/security" element={<Security defaultTab="sessions" />} />
         <Route
           path="/activity"
           element={

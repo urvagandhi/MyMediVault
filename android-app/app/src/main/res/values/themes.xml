@@ -4,7 +4,7 @@
     <!-- ══════════════════════════════════════════════════════════════════
          BASE THEME — Glassmorphism Design System
          ══════════════════════════════════════════════════════════════════ -->
-    <style name="Base.Theme.HospitalManagement" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Base.Theme.MyMediVault" parent="Theme.Material3.DayNight.NoActionBar">
         <!-- Primary -->
         <item name="colorPrimary">@color/brand_primary</item>
         <item name="colorPrimaryVariant">@color/brand_primary_variant</item>
@@ -365,10 +365,10 @@
          THEME VARIANTS
          ══════════════════════════════════════════════════════════════════ -->
 
-    <style name="Theme.HospitalManagement" parent="Base.Theme.HospitalManagement" />
+    <style name="Theme.MyMediVault" parent="Base.Theme.MyMediVault" />
 
     <!-- Splash Screen Theme -->
-    <style name="Theme.HospitalManagement.Splash" parent="Base.Theme.HospitalManagement">
+    <style name="Theme.MyMediVault.Splash" parent="Base.Theme.MyMediVault">
         <item name="android:windowBackground">@drawable/bg_splash_gradient</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -376,14 +376,14 @@
     </style>
 
     <!-- Immersive header theme -->
-    <style name="Theme.HospitalManagement.Immersive" parent="Base.Theme.HospitalManagement">
+    <style name="Theme.MyMediVault.Immersive" parent="Base.Theme.MyMediVault">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
     <!-- Transparent/pass-through theme — used by ScannerActivity so no
          intro screen is shown while the ML Kit scanner intent is loading -->
-    <style name="Theme.HospitalManagement.Transparent" parent="Base.Theme.HospitalManagement">
+    <style name="Theme.MyMediVault.Transparent" parent="Base.Theme.MyMediVault">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">false</item>

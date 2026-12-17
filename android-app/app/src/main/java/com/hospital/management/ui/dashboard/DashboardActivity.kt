@@ -11,6 +11,8 @@ import androidx.appcompat.app.AppCompatActivity
 import com.hospital.management.ui.base.BaseActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
 import com.hospital.management.R
@@ -80,7 +82,7 @@ class DashboardActivity : BaseActivity() {
 
     private fun setupWorkProgressBanner() {
         // Self-observing banner that auto-shows/hides based on in-flight
-        // WorkManager jobs tagged hms_download / hms_upload / hms_sync.
+        // WorkManager jobs tagged mymedivault_download / mymedivault_upload / mymedivault_sync.
         findViewById<com.hospital.management.ui.components.WorkProgressBanner>(
             R.id.workProgressBanner
         )?.observe(this)
@@ -103,10 +105,19 @@ class DashboardActivity : BaseActivity() {
         super.onResume()
         SessionManager.updateLastInteractionTime(this)
         setupHospitalInfo() // Always load cached hospital info
+        updateSubscriptionActionStates()
         // Always call getPatients — ViewModel falls back to Room cache when offline
         patientViewModel.getPatients()
         if (isNetworkAvailable()) {
             fetchAndDisplayHospitalInfo()
+        }
+    }
+
+    private fun updateSubscriptionActionStates() {
+        lifecycleScope.launch {
+            val expired = withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }
+            binding.btnNewAdmission.alpha = if (expired) 0.55f else 1.0f
+            refreshSubscriptionBanner()
         }
     }
 
@@ -366,6 +377,12 @@ class DashboardActivity : BaseActivity() {
                     
                     // Save to cache only if we have valid values to update
                     tokenManager.saveHospitalInfo(hospital._id, name, logoUrl)
+                    tokenManager.saveSubscriptionState(
+                        hospital.isReadOnlySubscription,
+                        hospital.subscriptionStatus,
+                        hospital.subscriptionExpiresAt
+                    )
+                    updateSubscriptionActionStates()
 
                     }
                 } else {
@@ -426,7 +443,14 @@ class DashboardActivity : BaseActivity() {
 
     private fun setupPatientListeners() {
         binding.btnNewAdmission.setOnClickListener {
-            startActivity(Intent(this, AdmissionActivity::class.java))
+            lifecycleScope.launch {
+                val expired = withContext(Dispatchers.IO) { tokenManager.isSubscriptionExpired() }
+                if (expired) {
+                    showSubscriptionExpiredDialog()
+                } else {
+                    startActivity(Intent(this@DashboardActivity, AdmissionActivity::class.java))
+                }
+            }
         }
         binding.swipeRefresh.setOnRefreshListener {
             patientViewModel.getPatients()

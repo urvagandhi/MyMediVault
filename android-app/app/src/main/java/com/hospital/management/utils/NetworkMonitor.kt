@@ -58,7 +58,7 @@ object NetworkMonitor {
         FileLogger.i(TAG, "init — system reports hasInternet=$hasInternet → initial status=${_status.value}")
 
         // Verify with actual ping if we think we're online.
-        // On first app launch the backend (Render.com free tier) may be cold-starting
+        // On first app launch the backend server may be cold-starting
         // and take 30–60 s to respond.  Don't flip to OFFLINE immediately — give it
         // up to 90 s (3 attempts × 20 s timeout + 10 s delays) before declaring offline.
         // This prevents the "You are offline" banner appearing on a perfectly good
@@ -168,7 +168,7 @@ object NetworkMonitor {
         return try {
             val url = URL(targetUrl)
             val conn = url.openConnection() as HttpURLConnection
-            // 20 s gives the Render.com free-tier server enough time to cold-start
+            // 20 s gives the backend server enough time to cold-start
             // (cold starts typically take 30–60 s but TLS handshake completes earlier).
             // The old 5 s was too short and caused false-offline on the very first open.
             conn.connectTimeout = 20_000

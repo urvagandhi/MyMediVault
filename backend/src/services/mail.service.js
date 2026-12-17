@@ -136,12 +136,20 @@ async function sendViaMailtrap(to, subject, htmlContent) {
 // ---------------------------------------------------------------------------
 
 /**
- * Send an email. Uses Mailtrap in development, Brevo in production.
+ * Send an email. Uses Brevo in production or when Mailtrap isn't configured
+ * (and BREVO_API_KEY is present); otherwise uses Mailtrap in development.
  * Never throws — returns { success, error? }.
  */
 export async function sendEmail(to, subject, htmlContent) {
   try {
-    if (process.env.NODE_ENV === "production") {
+    const mailtrapConfigured = Boolean(
+      process.env.MAILTRAP_HOST && process.env.MAILTRAP_USER,
+    );
+    const useBrevo =
+      process.env.NODE_ENV === "production" ||
+      (!mailtrapConfigured && Boolean(process.env.BREVO_API_KEY));
+
+    if (useBrevo) {
       return await sendViaBrevo(to, subject, htmlContent);
     }
     return await sendViaMailtrap(to, subject, htmlContent);
@@ -634,6 +642,43 @@ export async function sendLogoutConfirmationEmail(to, info) {
   return sendEmail(to, subject, wrapHtml(body));
 }
 
+export async function sendSubscriptionExpiringEmail(to, info) {
+  const name = escapeHtml(info?.hospitalName || "Hospital");
+  const days = Number(info?.daysRemaining ?? 0);
+  const planLabel = info?.subscriptionType === "trial" ? "trial" : "subscription";
+  const expiresLabel = info?.expiresAt
+    ? new Date(info.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })
+    : "soon";
+  const subject = `Your ${APP_NAME} ${planLabel} expires in ${days} day${days === 1 ? "" : "s"}`;
+  const body = `
+    <h2 style="margin:0 0 8px;font-size:20px;color:#92400e;">${planLabel === "trial" ? "Trial" : "Subscription"} expiring soon</h2>
+    <p style="margin:0 0 14px;color:#475569;font-size:14px;line-height:1.6;">
+      Hi <strong>${name}</strong>, your ${APP_NAME} ${planLabel} is scheduled to expire on <strong>${escapeHtml(expiresLabel)}</strong> (${days} day${days === 1 ? "" : "s"} remaining).
+    </p>
+    <p style="margin:0;color:#475569;font-size:14px;line-height:1.6;">
+      Please contact your administrator to renew your subscription and avoid interruptions to uploads, patient creation, and downloads.
+    </p>`;
+  return sendEmail(to, subject, wrapHtml(body));
+}
+
+export async function sendSubscriptionExpiredEmail(to, info) {
+  const name = escapeHtml(info?.hospitalName || "Hospital");
+  const planLabel = info?.subscriptionType === "trial" ? "trial" : "subscription";
+  const expiresLabel = info?.expiresAt
+    ? new Date(info.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })
+    : "today";
+  const subject = `Your ${APP_NAME} ${planLabel} has expired`;
+  const body = `
+    <h2 style="margin:0 0 8px;font-size:20px;color:#991b1b;">${planLabel === "trial" ? "Trial" : "Subscription"} expired</h2>
+    <p style="margin:0 0 14px;color:#475569;font-size:14px;line-height:1.6;">
+      Hi <strong>${name}</strong>, your ${APP_NAME} ${planLabel} expired on <strong>${escapeHtml(expiresLabel)}</strong>.
+    </p>
+    <p style="margin:0;color:#475569;font-size:14px;line-height:1.6;">
+      Your account is now in read-only mode: you can still view existing patient records, while creating patients, uploading files, and downloading exports are paused until renewal. Please contact your administrator to extend your subscription.
+    </p>`;
+  return sendEmail(to, subject, wrapHtml(body));
+}
+
 // ---------------------------------------------------------------------------
 // Default export
 // ---------------------------------------------------------------------------
@@ -652,4 +697,6 @@ export default {
   sendAccountDisabledEmail,
   sendAccountEnabledEmail,
   sendAccountDeletedEmail,
+  sendSubscriptionExpiringEmail,
+  sendSubscriptionExpiredEmail,
 };

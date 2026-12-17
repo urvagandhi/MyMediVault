@@ -10,8 +10,9 @@
  *              → session issued; isAuthenticated = true
  */
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import authService from "../services/authService";
+import { getCurrentHospital } from "../services/hospitalService";
 import { AuthState } from "../types/auth";
 import { useInactivityTimeout } from "./useInactivityTimeout";
 
@@ -216,6 +217,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [state.isAuthenticated]);
 
   useInactivityTimeout(handleInactivityTimeout, state.isAuthenticated);
+
+  // Refresh /hospitals/me when the tab regains focus (throttled to 60s) so
+  // subscription expiry / admin extensions reflect without requiring re-login.
+  const lastMeSyncRef = useRef<number>(0);
+  useEffect(() => {
+    if (!state.isAuthenticated) return;
+    const syncHospitalProfile = async () => {
+      const now = Date.now();
+      if (now - lastMeSyncRef.current < 60_000) return;
+      lastMeSyncRef.current = now;
+      try {
+        const fresh = await getCurrentHospital();
+        saveHospitalToStorage(fresh);
+        setState((prev) => ({ ...prev, hospital: fresh as any }));
+      } catch {
+        // Best-effort background refresh
+      }
+    };
+    const onFocus = () => {
+      void syncHospitalProfile();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [state.isAuthenticated]);
 
   return (
     <AuthContext.Provider

@@ -5,6 +5,7 @@
 
 import mongoose from "mongoose";
 import crypto from "crypto";
+import { formatSubscriptionFields } from "../utils/subscription.js";
 
 const hospitalSchema = new mongoose.Schema(
   {
@@ -119,6 +120,34 @@ const hospitalSchema = new mongoose.Schema(
       max: 50,
       default: null,
     },
+    // Subscription & Trial Management (manual bank-transfer billing)
+    subscriptionType: {
+      type: String,
+      enum: ["trial", "subscription"],
+      default: "subscription",
+    },
+    subscriptionStartsAt: {
+      type: Date,
+      default: Date.now,
+    },
+    subscriptionExpiresAt: {
+      type: Date,
+      default: null,
+    },
+    gracePeriodEndsAt: {
+      type: Date,
+      default: null,
+    },
+    subscriptionNotes: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: "",
+    },
+    lastExpiryReminderDays: {
+      type: Number,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -128,6 +157,7 @@ const hospitalSchema = new mongoose.Schema(
 // Index for faster queries
 hospitalSchema.index({ email: 1 });
 hospitalSchema.index({ phone: 1 });
+hospitalSchema.index({ isActive: 1, subscriptionExpiresAt: 1 });
 // authCode already has a unique index via field definition
 
 // Virtual for full address — skips any empty/undefined parts
@@ -145,9 +175,13 @@ hospitalSchema.methods.toJSON = function () {
     biometricKeys,
     failedLoginAttempts,
     lockUntil,
+    lastExpiryReminderDays,
     ...rest
   } = this.toObject();
-  return rest;
+  return {
+    ...rest,
+    ...formatSubscriptionFields(rest),
+  };
 };
 
 // Match user entered password to hashed password in database

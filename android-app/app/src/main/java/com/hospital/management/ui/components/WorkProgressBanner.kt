@@ -14,8 +14,8 @@ import com.hospital.management.worker.formatUploadSubtext
 
 /**
  * Self-observing banner that surfaces all in-flight WorkManager jobs
- * (downloads via tag "hms_download", uploads via "hms_upload", sync via
- * "hms_sync") in one row. Hidden when no work is RUNNING / ENQUEUED.
+ * (downloads via tag "mymedivault_download", uploads via "mymedivault_upload", sync via
+ * "mymedivault_sync") in one row. Hidden when no work is RUNNING / ENQUEUED.
  *
  * Drop into any layout via:
  *
@@ -191,9 +191,9 @@ class WorkProgressBanner @JvmOverloads constructor(
         // Tags that the workers attach to their WorkRequests. Keep aligned with
         // DownloadWorker.TAG_DOWNLOAD, UploadWorker.TAG_UPLOAD (Phase 2),
         // SyncDocumentsWorker (Phase 2 — tagged via this constant when enqueued).
-        const val TAG_DOWNLOAD = "hms_download"
-        const val TAG_UPLOAD = "hms_upload"
-        const val TAG_SYNC = "hms_sync"
-        const val TAG_PDF_BUILD = "hms_pdf_build"
+        const val TAG_DOWNLOAD = "mymedivault_download"
+        const val TAG_UPLOAD = "mymedivault_upload"
+        const val TAG_SYNC = "mymedivault_sync"
+        const val TAG_PDF_BUILD = "mymedivault_pdf_build"
     }
 }

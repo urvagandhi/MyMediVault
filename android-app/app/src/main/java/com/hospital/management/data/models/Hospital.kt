@@ -16,9 +16,20 @@ data class Hospital(
     @SerializedName("state") val state: String? = null,
     @SerializedName("zipCode") val zipCode: String? = null,
     @SerializedName("isActive") val isActive: Boolean = true,
+    @SerializedName("mobileSessionLimit") val mobileSessionLimit: Int? = null,
+    @SerializedName("subscriptionType") val subscriptionType: String? = "subscription",
+    @SerializedName("subscriptionStartsAt") val subscriptionStartsAt: String? = null,
+    @SerializedName("subscriptionExpiresAt") val subscriptionExpiresAt: String? = null,
+    @SerializedName("gracePeriodEndsAt") val gracePeriodEndsAt: String? = null,
+    @SerializedName("subscriptionNotes") val subscriptionNotes: String? = null,
+    @SerializedName("subscriptionStatus") val subscriptionStatus: String? = "active",
+    @SerializedName("daysRemaining") val daysRemaining: Int? = null,
+    @SerializedName("isSubscriptionExpired") val isSubscriptionExpired: Boolean = false,
+    @SerializedName("inGracePeriod") val inGracePeriod: Boolean = false,
     @SerializedName("notificationPrefs") val notificationPrefs: NotificationPrefs? = null
 ) {
     val isAdmin: Boolean get() = role == "admin"
+    val isReadOnlySubscription: Boolean get() = !isAdmin && (isSubscriptionExpired || subscriptionStatus == "expired")
 }
 
 data class NotificationPrefs(
