@@ -2,31 +2,20 @@
  * AuthSplitLayout — shared full-page 50/50 split layout for public auth flows
  * (Login, ForgotPassword, VerifyAuthCode).
  *
- * Left  (md+): rotating medical-record photography with frosted glass card.
+ * Left  (md+): optimized AVIF/WebP/LQIP visual panel with MyMediVault logo & copy.
  * Right      : full-height sign-in/verification column with header and legal footer.
  */
 
 import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import appLogo from "../assets/logo.png";
-import authBg1 from "../assets/auth/auth-bg-1.jpg";
-import authBg2 from "../assets/auth/auth-bg-2.jpg";
-import authBg3 from "../assets/auth/auth-bg-3.jpg";
-import authBg4 from "../assets/auth/auth-bg-4.jpg";
-import authBg5 from "../assets/auth/auth-bg-5.jpg";
+import { AUTH_BG_ASSETS, type AuthImageAsset } from "../assets/auth/manifest";
+import { OptimizedImage } from "./OptimizedImage";
 
 export interface AuthPanelMessage {
   headline: string;
   description: string;
 }
-
-const AUTH_PANEL_IMAGES = [
-  authBg1,
-  authBg2,
-  authBg3,
-  authBg4,
-  authBg5,
-] as const;
 
 const pageLoadSelectionCache = new Map<string, number>();
 
@@ -66,18 +55,18 @@ export const pickAuthPanelMessage = (
   return messages[idx];
 };
 
-export const pickAuthPanelImage = (
+export const pickAuthPanelAsset = (
   storageKey: string,
-  images: readonly string[],
-): string => {
-  const idx = pickNonRepeatingIndex(storageKey, images.length);
-  return images[idx];
+  assets: readonly AuthImageAsset[],
+): AuthImageAsset => {
+  const idx = pickNonRepeatingIndex(storageKey, assets.length);
+  return assets[idx];
 };
 
 interface AuthSplitLayoutProps {
   panelHeadline: string;
   panelDescription: string;
-  panelIllustration?: string;
+  panelIllustration?: AuthImageAsset;
   onLogoClick?: () => void;
   children: React.ReactNode;
 }
@@ -91,20 +80,23 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
 }) => {
   const navigate = useNavigate();
 
-  const panelImage = useMemo(() => {
-    const idx = pickNonRepeatingIndex("mmv_auth_panel_img_idx", AUTH_PANEL_IMAGES.length);
-    return AUTH_PANEL_IMAGES[idx];
-  }, []);
+  const panelAsset = useMemo(
+    () => pickAuthPanelAsset("mmv_auth_panel_img_idx", AUTH_BG_ASSETS),
+    [],
+  );
 
   return (
     <main className="min-h-screen w-full bg-white grid grid-cols-1 md:grid-cols-2 font-sans text-neutral-900 antialiased selection:bg-primary-100 selection:text-primary-700">
       {/* Left: Full-height editorial panel */}
       {panelIllustration ? (
         <div className="relative hidden md:flex flex-col items-center justify-center p-8 lg:p-12 bg-[#F4F6FB] border-r border-neutral-200/70 min-h-screen text-center">
-          <img
-            src={panelIllustration}
-            alt="Password recovery illustration"
-            className="w-full max-w-[300px] lg:max-w-[360px] h-auto object-contain mix-blend-multiply mb-8"
+          <OptimizedImage
+            asset={panelIllustration}
+            alt="Security illustration"
+            sizes="(min-width: 1024px) 360px, 300px"
+            priority
+            className="w-full max-w-[300px] lg:max-w-[360px] aspect-square mb-8 rounded-2xl"
+            imgClassName="w-full h-full object-contain mix-blend-multiply"
           />
           <div className="w-full max-w-md flex flex-col items-center">
             <img
@@ -122,11 +114,14 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
         </div>
       ) : (
         <div className="relative hidden md:flex items-end justify-start p-8 lg:p-12 bg-neutral-900 overflow-hidden min-h-screen">
-          <img
-            src={panelImage}
+          <OptimizedImage
+            asset={panelAsset}
             alt=""
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover"
+            ariaHidden
+            sizes="(min-width: 768px) 50vw, 100vw"
+            priority
+            className="absolute inset-0 w-full h-full"
+            imgClassName="w-full h-full object-cover"
           />
           <div
             aria-hidden="true"

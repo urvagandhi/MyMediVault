@@ -32,10 +32,10 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import securityBannerImg from "../assets/auth/forgot-bg-3.jpg";
-import passwordSecurityImg from "../assets/auth/forgot-bg-2.jpg";
+import { FORGOT_BG_ASSETS } from "../assets/auth/manifest";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ErrorMessage } from "../components/ErrorMessage";
+import { OptimizedImage } from "../components/OptimizedImage";
 import PageLoader from "../components/PageLoader";
 import Spinner from "../components/Spinner";
 import { useAuth } from "../hooks/useAuth";
@@ -478,10 +478,13 @@ const Security: React.FC<SecurityProps> = ({ defaultTab = "sessions" }) => {
               {/* Left: Auth Code + Illustration */}
               <section className="lg:col-span-4 bg-surface-white rounded-2xl shadow-card border border-neutral-200 overflow-hidden">
                 <div className="bg-surface-bg/60 border-b border-neutral-100 px-6 pt-5 pb-4 flex items-center justify-center">
-                  <img
-                    src={securityBannerImg}
+                  <OptimizedImage
+                    asset={FORGOT_BG_ASSETS[2]}
                     alt="Two-step security verification"
-                    className="w-40 h-28 object-contain mix-blend-multiply"
+                    sizes="160px"
+                    priority
+                    className="w-40 h-28 rounded-lg"
+                    imgClassName="w-full h-full object-contain mix-blend-multiply"
                   />
                 </div>
 
@@ -862,10 +865,13 @@ const Security: React.FC<SecurityProps> = ({ defaultTab = "sessions" }) => {
               {/* Right: Illustration + Live Password Strength & Policy */}
               <aside className="lg:col-span-4 bg-surface-white rounded-2xl shadow-card border border-neutral-200 overflow-hidden">
                 <div className="bg-surface-bg/60 border-b border-neutral-100 px-6 pt-5 pb-4 flex items-center justify-center">
-                  <img
-                    src={passwordSecurityImg}
+                  <OptimizedImage
+                    asset={FORGOT_BG_ASSETS[1]}
                     alt="Password security"
-                    className="w-40 h-28 object-contain mix-blend-multiply"
+                    sizes="160px"
+                    priority
+                    className="w-40 h-28 rounded-lg"
+                    imgClassName="w-full h-full object-contain mix-blend-multiply"
                   />
                 </div>
 

@@ -9,13 +9,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowLeft, ShieldCheck, X } from "lucide-react";
-import forgotBg1 from "../assets/auth/forgot-bg-1.jpg";
-import forgotBg2 from "../assets/auth/forgot-bg-2.jpg";
-import forgotBg3 from "../assets/auth/forgot-bg-3.jpg";
+import { FORGOT_BG_ASSETS } from "../assets/auth/manifest";
 import {
   AuthPanelMessage,
   AuthSplitLayout,
-  pickAuthPanelImage,
+  pickAuthPanelAsset,
   pickAuthPanelMessage,
 } from "../components/AuthSplitLayout";
 import Spinner from "../components/Spinner";
@@ -24,8 +22,6 @@ import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 const OTP_LENGTH = 6;
 const SUPPORT_EMAIL = "urvagandhi24@gmail.com";
-
-const AUTH_CODE_IMAGES = [forgotBg1, forgotBg2, forgotBg3] as const;
 
 const AUTH_CODE_PANEL_MESSAGES: readonly AuthPanelMessage[] = [
   {
@@ -113,7 +109,7 @@ export const VerifyAuthCode: React.FC = () => {
   );
 
   const panelIllustration = useMemo(
-    () => pickAuthPanelImage("mmv_auth_code_img_idx", AUTH_CODE_IMAGES),
+    () => pickAuthPanelAsset("mmv_auth_code_img_idx", FORGOT_BG_ASSETS),
     [],
   );
 

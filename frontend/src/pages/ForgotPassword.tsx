@@ -23,13 +23,11 @@ import {
   User,
   X,
 } from "lucide-react";
-import forgotBg1 from "../assets/auth/forgot-bg-1.jpg";
-import forgotBg2 from "../assets/auth/forgot-bg-2.jpg";
-import forgotBg3 from "../assets/auth/forgot-bg-3.jpg";
+import { FORGOT_BG_ASSETS } from "../assets/auth/manifest";
 import {
   AuthPanelMessage,
   AuthSplitLayout,
-  pickAuthPanelImage,
+  pickAuthPanelAsset,
   pickAuthPanelMessage,
 } from "../components/AuthSplitLayout";
 import { OtpInput } from "../components/OtpInput";
@@ -40,8 +38,6 @@ import authService from "../services/authService";
 type Step = "identifier" | "otp" | "reset" | "done";
 
 const SUPPORT_EMAIL = "urvagandhi24@gmail.com";
-
-const FORGOT_PASSWORD_IMAGES = [forgotBg1, forgotBg2, forgotBg3] as const;
 
 const FORGOT_PASSWORD_PANEL_MESSAGES: readonly AuthPanelMessage[] = [
   {
@@ -219,9 +215,9 @@ export const ForgotPassword: React.FC = () => {
 
   const panelIllustration = useMemo(
     () =>
-      pickAuthPanelImage(
+      pickAuthPanelAsset(
         "mmv_forgot_pw_img_idx",
-        FORGOT_PASSWORD_IMAGES,
+        FORGOT_BG_ASSETS,
       ),
     [],
   );
